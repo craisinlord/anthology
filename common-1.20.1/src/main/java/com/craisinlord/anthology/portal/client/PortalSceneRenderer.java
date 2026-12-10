@@ -75,7 +75,8 @@ public final class PortalSceneRenderer {
         RenderSystem.applyModelViewMatrix();
         RenderSystem.setInverseViewRotationMatrix(new Matrix3f(viewMatrix).invert());
         renderingScene = true;
-        boolean irisPipelineInstalled = IrisPortalSceneCompat.begin(renderer);
+        boolean shaderPass = PortalViewRenderer.isShaderPass();
+        boolean irisPipelineInstalled = !shaderPass && IrisPortalSceneCompat.begin(renderer);
         terrain.begin(minecraft);
         try {
             float renderDistance = minecraft.gameRenderer.getRenderDistance();
@@ -93,11 +94,11 @@ public final class PortalSceneRenderer {
                 FogRenderer.setupColor(camera, partialTick, minecraft.level, minecraft.options.getEffectiveRenderDistance(),
                         minecraft.gameRenderer.getDarkenWorldAmount(partialTick));
                 FogRenderer.levelFogColor();
-                fillBackground(RenderSystem.getShaderFogColor());
+                fillBackground(RenderSystem.getShaderFogColor(), shaderPass ? 1.0D : 0.99999D);
                 RenderSystem.setProjectionMatrix(skyProjection, VertexSorting.DISTANCE_TO_ORIGIN);
                 FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_SKY, renderDistance, foggy, partialTick);
                 RenderSystem.setShader(GameRenderer::getPositionShader);
-                if (irisPipelineInstalled || PortalSkyQueries.shouldRenderSky(sourceId, destinationId, viewLevel)) {
+                if (!shaderPass && (irisPipelineInstalled || PortalSkyQueries.shouldRenderSky(sourceId, destinationId, viewLevel))) {
                     renderer.renderSky(poseStack, skyProjection, partialTick, camera, foggy,
                             () -> FogRenderer.setupFog(camera, FogRenderer.FogMode.FOG_SKY, renderDistance, foggy, partialTick));
                 }
@@ -140,19 +141,28 @@ public final class PortalSceneRenderer {
                 }
                 buffers.endBatch();
 
-                {
+                if (shaderPass) {
+                    IrisPortalSceneCompat.setPhase("BLOCK_ENTITIES");
+                }
+                try {
                     terrain.forEachBlockEntity(minecraft, frustum, blockEntity ->
                             renderBlockEntity(minecraft, blockEntity, cameraX, cameraY, cameraZ, partialTick, poseStack, buffers));
+                    buffers.endBatch();
+                } finally {
+                    if (shaderPass) {
+                        IrisPortalSceneCompat.setPhase("NONE");
+                    }
                 }
-                buffers.endBatch();
-                if (!irisPipelineInstalled) {
+                if (!irisPipelineInstalled && !shaderPass) {
                     PortalSkyQueries.querySkyVisibility(sourceId, destinationId, viewLevel);
                 }
 
                 {
-                    terrain.drawLayer(minecraft, RenderType.translucent(), cameraPosition, viewMatrix, projection);
-                    buffers.endBatch();
-                    terrain.drawLayer(minecraft, RenderType.tripwire(), cameraPosition, viewMatrix, projection);
+                    if (!shaderPass) {
+                        terrain.drawLayer(minecraft, RenderType.translucent(), cameraPosition, viewMatrix, projection);
+                        buffers.endBatch();
+                        terrain.drawLayer(minecraft, RenderType.tripwire(), cameraPosition, viewMatrix, projection);
+                    }
                     minecraft.particleEngine.render(poseStack, buffers, minecraft.gameRenderer.lightTexture(), camera, partialTick);
                 }
 
@@ -193,15 +203,15 @@ public final class PortalSceneRenderer {
         }
     }
 
-    private static void fillBackground(float[] fogColor) {
+    private static void fillBackground(float[] fogColor, double depth) {
         int previousDepthFunction = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         Matrix4f previousProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         VertexSorting previousSorting = RenderSystem.getVertexSorting();
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
-        buffer.vertex(-1.0D, -1.0D, 0.99999D).endVertex();
-        buffer.vertex(3.0D, -1.0D, 0.99999D).endVertex();
-        buffer.vertex(-1.0D, 3.0D, 0.99999D).endVertex();
+        buffer.vertex(-1.0D, -1.0D, depth).endVertex();
+        buffer.vertex(3.0D, -1.0D, depth).endVertex();
+        buffer.vertex(-1.0D, 3.0D, depth).endVertex();
         BufferBuilder.RenderedBuffer mesh = buffer.end();
         try {
             RenderSystem.enableDepthTest();

@@ -52,6 +52,8 @@ public final class PortalViewRenderer {
     private static TextureTarget offscreenTarget;
     private static ShaderInstance portalViewShader;
     private static boolean renderingPortalView;
+    private static boolean shaderPass;
+    private static boolean loggedMissingShaderStencil;
     private static boolean loggedMissingPortalViewShader;
     private static long lastRenderFailureTick = Long.MIN_VALUE;
 
@@ -85,8 +87,34 @@ public final class PortalViewRenderer {
             return;
         }
         renderHiddenOutlines(camera, poseMatrix, projectionMatrix, partialTick);
-        if (isEnabled()) {
+        if (isEnabled() && !IrisPortalSceneCompat.shaderPackInUse()) {
             renderViews(camera, poseMatrix, projectionMatrix, partialTick);
+        }
+    }
+
+    public static boolean isShaderPass() {
+        return shaderPass;
+    }
+
+    public static void renderBeforeTranslucent(Camera camera, Matrix4f poseMatrix, Matrix4f projectionMatrix, float partialTick) {
+        if (renderingPortalView || !isEnabled() || !IrisPortalSceneCompat.shaderPackInUse()
+                || IrisPortalSceneCompat.renderingShadowPass()) {
+            return;
+        }
+        Object previousPhase = IrisPortalSceneCompat.phase();
+        PoseStack modelViewStack = RenderSystem.getModelViewStack();
+        modelViewStack.pushPose();
+        modelViewStack.setIdentity();
+        RenderSystem.applyModelViewMatrix();
+        shaderPass = true;
+        try {
+            IrisPortalSceneCompat.setPhase("NONE");
+            renderViews(camera, poseMatrix, projectionMatrix, partialTick);
+        } finally {
+            shaderPass = false;
+            IrisPortalSceneCompat.setPhase(previousPhase);
+            modelViewStack.popPose();
+            RenderSystem.applyModelViewMatrix();
         }
     }
 
@@ -146,6 +174,13 @@ public final class PortalViewRenderer {
         }
 
         boolean directStencil = PortalStencilTarget.supportsDirect(mainTarget);
+        if (!directStencil && shaderPass) {
+            if (!loggedMissingShaderStencil) {
+                loggedMissingShaderStencil = true;
+                Anthology.LOGGER.warn("Portal views need a stencil buffer when a shader pack is active; skipping portal views");
+            }
+            return;
+        }
         if (!directStencil && portalViewShader == null) {
             if (!loggedMissingPortalViewShader) {
                 loggedMissingPortalViewShader = true;
@@ -255,7 +290,7 @@ public final class PortalViewRenderer {
                 }
             } finally {
                 PortalStencilTarget.popAperture(parentLevel,
-                        () -> restorePortalApertureDepth(context.cameraPos(), context.viewMatrix(), parentProjection, source, partialTick));
+                        () -> closePortalAperture(context.cameraPos(), context.viewMatrix(), parentProjection, source, partialTick));
             }
             if (parentClip == null) {
                 RenderSystem.disableScissor();
@@ -284,7 +319,7 @@ public final class PortalViewRenderer {
                 PortalRim.drawOverView(source, context.cameraPos(), context.viewMatrix(), rootProjection, partialTick);
             } finally {
                 PortalStencilTarget.popAperture(0,
-                        () -> restorePortalApertureDepth(context.cameraPos(), context.viewMatrix(), rootProjection, source, partialTick));
+                        () -> closePortalAperture(context.cameraPos(), context.viewMatrix(), rootProjection, source, partialTick));
                 RenderSystem.disableScissor();
             }
         }
@@ -564,10 +599,13 @@ public final class PortalViewRenderer {
         drawClipSpaceMesh(buildAperture(cameraPos, viewMatrix, projectionMatrix, portal, partialTick, false));
     }
 
-    private static void restorePortalApertureDepth(Vec3 cameraPos, Matrix4f viewMatrix, Matrix4f projectionMatrix,
-                                                   PortalEntity portal, float partialTick) {
+    private static void closePortalAperture(Vec3 cameraPos, Matrix4f viewMatrix, Matrix4f projectionMatrix,
+                                            PortalEntity portal, float partialTick) {
         BufferBuilder.RenderedBuffer mesh = buildAperture(cameraPos, viewMatrix, projectionMatrix, portal, partialTick, false);
         int previousDepthFunction = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        if (shaderPass) {
+            RenderSystem.depthMask(false);
+        }
         GL11.glDepthFunc(GL11.GL_ALWAYS);
         try {
             drawClipSpaceMesh(mesh);

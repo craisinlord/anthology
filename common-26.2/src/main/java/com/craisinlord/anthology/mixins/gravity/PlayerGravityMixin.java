@@ -16,17 +16,6 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(Player.class)
 public abstract class PlayerGravityMixin {
-    @WrapOperation(
-            method = "travel",
-            at = @At(value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/player/Player;getLookAngle()Lnet/minecraft/world/phys/Vec3;"))
-    private Vec3 anthology$rotateTravelLookAngle(Player player, Operation<Vec3> original) {
-        Vec3 lookAngle = original.call(player);
-        GravityDirection direction = GravityApi.getGravityDirection(player);
-        if (!direction.isInverted() || player.isFallFlying()) return lookAngle;
-        return GravityRotationUtil.vecWorldToPlayer(lookAngle, direction);
-    }
-
     @WrapOperation(method = "travel",
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/core/BlockPos;containing(DDD)Lnet/minecraft/core/BlockPos;"))

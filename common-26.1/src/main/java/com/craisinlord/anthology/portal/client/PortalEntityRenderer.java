@@ -53,6 +53,7 @@ public class PortalEntityRenderer<T extends PortalEntity> extends EntityRenderer
         state.frameV = Math.floorMod((int) ((entity.level().getGameTime() + partialTick) / 5.0F), frames) * frameHeight;
         state.texture = entity.appearance().surfaceTexture(fancy);
         state.rimTexture = PortalRim.texture(entity);
+        state.surfaceHidden = PortalViewRenderer.hasShaderView(entity.getUUID());
     }
 
     @Override
@@ -63,20 +64,22 @@ public class PortalEntityRenderer<T extends PortalEntity> extends EntityRenderer
         poseStack.pushPose();
         float halfWidth = state.halfWidth;
         float halfHeight = state.halfHeight;
-        submitNodeCollector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(state.texture), (pose, consumer) -> {
-            Matrix4f matrix = pose.pose();
-            if (state.fancy) {
-                putAnimatedPortalVertex(consumer, matrix, state, -halfWidth, -halfHeight, 0.0F, 1.0F);
-                putAnimatedPortalVertex(consumer, matrix, state, -halfWidth, halfHeight, 0.0F, 0.0F);
-                putAnimatedPortalVertex(consumer, matrix, state, halfWidth, halfHeight, 1.0F, 0.0F);
-                putAnimatedPortalVertex(consumer, matrix, state, halfWidth, -halfHeight, 1.0F, 1.0F);
-            } else {
-                putPortalVertex(consumer, matrix, state, -halfWidth, -halfHeight, 0.0F, 1.0F, true);
-                putPortalVertex(consumer, matrix, state, -halfWidth, halfHeight, 0.0F, 0.0F, true);
-                putPortalVertex(consumer, matrix, state, halfWidth, halfHeight, 1.0F, 0.0F, true);
-                putPortalVertex(consumer, matrix, state, halfWidth, -halfHeight, 1.0F, 1.0F, true);
-            }
-        });
+        if (!state.surfaceHidden) {
+            submitNodeCollector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(state.texture), (pose, consumer) -> {
+                Matrix4f matrix = pose.pose();
+                if (state.fancy) {
+                    putAnimatedPortalVertex(consumer, matrix, state, -halfWidth, -halfHeight, 0.0F, 1.0F);
+                    putAnimatedPortalVertex(consumer, matrix, state, -halfWidth, halfHeight, 0.0F, 0.0F);
+                    putAnimatedPortalVertex(consumer, matrix, state, halfWidth, halfHeight, 1.0F, 0.0F);
+                    putAnimatedPortalVertex(consumer, matrix, state, halfWidth, -halfHeight, 1.0F, 1.0F);
+                } else {
+                    putPortalVertex(consumer, matrix, state, -halfWidth, -halfHeight, 0.0F, 1.0F, true);
+                    putPortalVertex(consumer, matrix, state, -halfWidth, halfHeight, 0.0F, 0.0F, true);
+                    putPortalVertex(consumer, matrix, state, halfWidth, halfHeight, 1.0F, 0.0F, true);
+                    putPortalVertex(consumer, matrix, state, halfWidth, -halfHeight, 1.0F, 1.0F, true);
+                }
+            });
+        }
         float rimWidth = halfWidth + PortalRim.EXTRA_WIDTH;
         float rimHeight = halfHeight + PortalRim.EXTRA_HEIGHT;
         submitNodeCollector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(state.rimTexture), (pose, edge) -> {
@@ -142,5 +145,6 @@ public class PortalEntityRenderer<T extends PortalEntity> extends EntityRenderer
         public float frameHeight = 1.0F;
         public Identifier texture;
         public Identifier rimTexture;
+        public boolean surfaceHidden;
     }
 }

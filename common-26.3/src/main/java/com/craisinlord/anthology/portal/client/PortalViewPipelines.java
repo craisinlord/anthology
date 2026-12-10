@@ -40,6 +40,38 @@ public final class PortalViewPipelines {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .withCull(false)
             .build();
+    public static final RenderPipeline PORTAL_MASK = RenderPipeline.builder()
+            .withLocation(id("pipeline/portal_mask"))
+            .withVertexShader(id("core/portal_clip"))
+            .withFragmentShader(id("core/portal_mask"))
+            .withColorTargetState(ColorTargetState.DEFAULT)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+            .withCull(false)
+            .build();
+    public static final RenderPipeline PORTAL_CARVE = RenderPipeline.builder()
+            .withLocation(id("pipeline/portal_carve"))
+            .withVertexShader(id("core/portal_depth"))
+            .withFragmentShader(id("core/portal_carve"))
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_NONE))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, true))
+            .withCull(false)
+            .build();
+    public static final RenderPipeline PORTAL_RESTORE = RenderPipeline.builder()
+            .withLocation(id("pipeline/portal_restore"))
+            .withVertexShader(id("core/portal_clip"))
+            .withFragmentShader(id("core/portal_restore"))
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_NONE))
+            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, true))
+            .withCull(false)
+            .build();
     public static final RenderPipeline RIM_OVERLAY = RenderPipeline.builder(MATRICES_PROJECTION_SNIPPET)
             .withLocation(id("pipeline/portal_rim_overlay"))
             .withVertexShader("core/position_tex_color")
@@ -85,7 +117,7 @@ public final class PortalViewPipelines {
     }
 
     public static List<RenderPipeline> all() {
-        return List.of(PORTAL_VIEW, PORTAL_QUERY, RIM_OVERLAY, RIM_HIDDEN, MOON_COLOR, MOON_TEXTURE);
+        return List.of(PORTAL_VIEW, PORTAL_QUERY, PORTAL_MASK, PORTAL_CARVE, PORTAL_RESTORE, RIM_OVERLAY, RIM_HIDDEN, MOON_COLOR, MOON_TEXTURE);
     }
 
     private static Identifier id(String path) {

@@ -8,7 +8,8 @@
     "compat.sodium.SodiumWorldRendererAccessor",
     "compat.sodium.RenderSectionManagerAccessor",
     "compat.sodium.UniformBufferManagerAccessor",
-    "compat.sodium.RenderSectionManagerPortalTasksMixin"
+    "compat.sodium.RenderSectionManagerPortalTasksMixin",
+    "compat.iris.IrisPipelinePortalViewMixin"
   ],
   "injectors": {
     "defaultRequire": 1

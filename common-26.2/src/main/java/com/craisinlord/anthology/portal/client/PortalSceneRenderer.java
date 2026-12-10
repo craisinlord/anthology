@@ -93,8 +93,10 @@ public final class PortalSceneRenderer {
         modelViewStack.pushMatrix();
         modelViewStack.set(viewMatrix);
         renderingScene = true;
-        boolean irisPipelineInstalled = IrisPortalSceneCompat.begin(renderer);
-        FeatureRenderDispatcher features = minecraft.gameRenderer.featureRenderDispatcher();
+        boolean shaderPass = PortalViewRenderer.isShaderPass();
+        boolean irisPipelineInstalled = !shaderPass && IrisPortalSceneCompat.begin(renderer);
+        FeatureRenderDispatcher features = shaderPass ? PortalShaderFeatures.dispatcher(minecraft)
+                : minecraft.gameRenderer.featureRenderDispatcher();
         SubmitNodeStorage submits = new SubmitNodeStorage();
         FeatureRenderDispatcher.PreparedFrame featureFrame = null;
         try {
@@ -103,11 +105,13 @@ public final class PortalSceneRenderer {
             RenderSystem.setShaderFog(PortalViewUniforms.fog(fog));
             PortalViewUniforms.globals(target.width, target.height, options.glintStrength, minecraft.level.getGameTime(), deltaTracker,
                     options.menuBackgroundBlurriness, cameraPosition, options.textureFiltering == TextureFilteringMethod.RGSS);
-            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorTexture(),
-                    new Vector4f(fog.color.x, fog.color.y, fog.color.z, 0.0F), target.getDepthTexture(), 0.0D,
-                    clearRegion[0], clearRegion[1], clearRegion[2], clearRegion[3]);
+            if (!shaderPass) {
+                RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorTexture(),
+                        new Vector4f(fog.color.x, fog.color.y, fog.color.z, 0.0F), target.getDepthTexture(), 0.0D,
+                        clearRegion[0], clearRegion[1], clearRegion[2], clearRegion[3]);
+            }
 
-            if (!minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog()
+            if (!shaderPass && !minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog()
                     && (irisPipelineInstalled || PortalSkyQueries.shouldRenderSky(sourceId, destinationId, viewLevel))) {
                 RenderSystem.setProjectionMatrix(PortalViewUniforms.projection(skyProjection), ProjectionType.PERSPECTIVE);
                 renderSky(minecraft, target, camera, partialTick);
@@ -166,15 +170,19 @@ public final class PortalSceneRenderer {
 
             featureFrame = features.prepareFrame(submits);
             featureFrame.executeSolid();
-            if (!irisPipelineInstalled) {
+            if (!irisPipelineInstalled && !shaderPass) {
                 PortalSkyQueries.querySkyVisibility(sourceId, destinationId, viewLevel, target, farAperture.get());
             }
             featureFrame.executeTranslucent();
-            terrain.drawGroup(minecraft, ChunkSectionLayerGroup.TRANSLUCENT);
+            if (!shaderPass) {
+                terrain.drawGroup(minecraft, ChunkSectionLayerGroup.TRANSLUCENT);
+            }
             featureFrame.executeTranslucentAfterTerrain();
             particles.reset();
 
-            renderWeatherAndBorder(minecraft, cameraPosition, partialTick, renderDistance, mainCameraState.depthFar);
+            if (!shaderPass) {
+                renderWeatherAndBorder(minecraft, cameraPosition, partialTick, renderDistance, mainCameraState.depthFar);
+            }
         } finally {
             if (featureFrame != null) {
                 featureFrame.close();

@@ -20,6 +20,7 @@ public abstract class GameRendererPortalViewMixin {
             target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"))
     private Matrix4f anthology$captureLevelProjection(Matrix4f projection) {
         this.anthology$levelProjection.set(projection);
+        PortalViewRenderer.captureLevelProjection(projection);
         return projection;
     }
 

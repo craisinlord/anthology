@@ -37,20 +37,25 @@ public final class PortalViewDraw {
     }
 
     static void drawClip(RenderTarget target, RenderPipeline pipeline, MeshData mesh, GpuTextureView texture, GpuSampler sampler) {
-        draw(target, pipeline, mesh, null, null, texture, sampler, null);
+        draw(target, pipeline, mesh, null, null, texture, null, sampler, null);
+    }
+
+    static void drawClip(RenderTarget target, RenderPipeline pipeline, MeshData mesh, GpuTextureView texture0, GpuTextureView texture1,
+                         GpuSampler sampler) {
+        draw(target, pipeline, mesh, null, null, texture0, texture1, sampler, null);
     }
 
     static void drawClip(RenderTarget target, RenderPipeline pipeline, MeshData mesh, Runnable beforeDraw, Runnable afterDraw) {
-        draw(target, pipeline, mesh, null, null, null, null, new Runnable[] {beforeDraw, afterDraw});
+        draw(target, pipeline, mesh, null, null, null, null, null, new Runnable[] {beforeDraw, afterDraw});
     }
 
     public static void draw(RenderTarget target, RenderPipeline pipeline, MeshData mesh, Matrix4fc modelView, GpuBufferSlice projection,
                      GpuTextureView texture, GpuSampler sampler) {
-        draw(target, pipeline, mesh, modelView, projection, texture, sampler, null);
+        draw(target, pipeline, mesh, modelView, projection, texture, null, sampler, null);
     }
 
     private static void draw(RenderTarget target, RenderPipeline pipeline, MeshData mesh, Matrix4fc modelView, GpuBufferSlice projection,
-                             GpuTextureView texture, GpuSampler sampler, Runnable[] hooks) {
+                             GpuTextureView texture, GpuTextureView texture1, GpuSampler sampler, Runnable[] hooks) {
         if (mesh == null) {
             return;
         }
@@ -73,6 +78,9 @@ public final class PortalViewDraw {
                 }
                 if (texture != null) {
                     pass.setUniform("Sampler0", texture, sampler);
+                }
+                if (texture1 != null) {
+                    pass.setUniform("Sampler1", texture1, sampler);
                 }
                 pass.setVertexBuffer(0, vertices);
                 pass.setIndexBuffer(indices, autoIndices.type());

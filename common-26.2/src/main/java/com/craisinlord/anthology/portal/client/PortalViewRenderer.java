@@ -24,9 +24,11 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -52,7 +54,12 @@ public final class PortalViewRenderer {
     private static final float FAR_DEPTH = 0.99999F;
     private static final float FAR_WINDOW_DEPTH = 5.0E-6F;
     private static final TextureTarget[] TARGETS = new TextureTarget[MAX_VIEW_LEVELS];
+    private static final Matrix4f LEVEL_PROJECTION = new Matrix4f();
+    private static boolean levelProjectionCaptured;
     private static boolean renderingPortalView;
+    private static boolean shaderPass;
+    private static boolean shaderPassRanThisFrame;
+    private static Set<UUID> shaderViews = Set.of();
     private static long lastRenderFailureTick = Long.MIN_VALUE;
 
     private PortalViewRenderer() {
@@ -70,6 +77,9 @@ public final class PortalViewRenderer {
         PortalVisibilityQueries.clear();
         PortalSkyQueries.clear();
         PortalSectionViews.clear();
+        PortalShaderClip.release();
+        PortalShaderFeatures.release();
+        shaderViews = Set.of();
         PortalSceneRenderer.releaseSkyRenderers();
         for (int i = 0; i < TARGETS.length; i++) {
             if (TARGETS[i] != null) {
@@ -84,16 +94,69 @@ public final class PortalViewRenderer {
         PortalViewUniforms.clear();
     }
 
+    public static void captureLevelProjection(Matrix4f projection) {
+        LEVEL_PROJECTION.set(projection);
+        levelProjectionCaptured = true;
+    }
+
+    public static boolean isShaderPass() {
+        return shaderPass;
+    }
+
+    public static boolean hasShaderView(UUID portalId) {
+        return shaderViews.contains(portalId);
+    }
+
+    public static void renderBeforeTranslucent() {
+        if (renderingPortalView) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!isEnabled() || !levelProjectionCaptured || minecraft.level == null || minecraft.gameRenderer == null
+                || !IrisPortalSceneCompat.shaderPackInUse() || IrisPortalSceneCompat.renderingShadowPass()) {
+            shaderViews = Set.of();
+            return;
+        }
+        CameraRenderState cameraState = minecraft.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        if (cameraState == null || !cameraState.initialized) {
+            shaderViews = Set.of();
+            return;
+        }
+        DeltaTracker deltaTracker = minecraft.getDeltaTracker();
+        PortalViewUniforms.beginFrame();
+        shaderPassRanThisFrame = true;
+        Object previousPhase = IrisPortalSceneCompat.phase();
+        shaderPass = true;
+        try {
+            IrisPortalSceneCompat.setPhase("NONE");
+            renderShaderViews(minecraft, cameraState, new Matrix4f(cameraState.viewRotationMatrix), new Matrix4f(LEVEL_PROJECTION),
+                    deltaTracker, deltaTracker.getGameTimeDeltaPartialTick(true));
+        } catch (RuntimeException exception) {
+            logRenderFailure(minecraft, exception);
+        } finally {
+            shaderPass = false;
+            IrisPortalSceneCompat.setPhase(previousPhase);
+        }
+    }
+
     public static void render(CameraRenderState cameraState, Matrix4f projectionMatrix, DeltaTracker deltaTracker) {
         if (renderingPortalView) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
         PortalSectionViews.syncChunkLoading(minecraft);
+        boolean shaderPackInUse = IrisPortalSceneCompat.shaderPackInUse();
+        if (!shaderPackInUse) {
+            shaderViews = Set.of();
+        }
         if (minecraft.level == null || cameraState == null || !cameraState.initialized || projectionMatrix == null || deltaTracker == null) {
+            shaderPassRanThisFrame = false;
             return;
         }
-        PortalViewUniforms.beginFrame();
+        if (!shaderPassRanThisFrame) {
+            PortalViewUniforms.beginFrame();
+        }
+        shaderPassRanThisFrame = false;
         Matrix4f viewMatrix = new Matrix4f(cameraState.viewRotationMatrix);
         Matrix4f projection = new Matrix4f(projectionMatrix);
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
@@ -102,29 +165,88 @@ public final class PortalViewRenderer {
         } catch (RuntimeException exception) {
             logRenderFailure(minecraft, exception);
         }
-        if (isEnabled()) {
+        if (isEnabled() && !shaderPackInUse) {
             renderViews(minecraft, cameraState, viewMatrix, projection, deltaTracker, partialTick);
         }
     }
 
-    private static void renderViews(Minecraft minecraft, CameraRenderState cameraState, Matrix4f rootViewMatrix, Matrix4f rootProjection,
-                                    DeltaTracker deltaTracker, float partialTick) {
-        PortalRenderWatchdog.frame();
-        Entity cameraEntity = minecraft.getCameraEntity();
-        if (cameraEntity == null || minecraft.gameRenderer == null) {
-            return;
+    private static void renderShaderViews(Minecraft minecraft, CameraRenderState cameraState, Matrix4f rootViewMatrix, Matrix4f rootProjection,
+                                          DeltaTracker deltaTracker, float partialTick) {
+        Set<UUID> drawn = new HashSet<>();
+        try {
+            PortalRenderWatchdog.frame();
+            Entity cameraEntity = minecraft.getCameraEntity();
+            if (cameraEntity == null) {
+                return;
+            }
+            Vec3 cameraPos = cameraState.pos;
+            RenderTarget mainTarget = minecraft.gameRenderer.mainRenderTarget();
+            int width = mainTarget.width;
+            int height = mainTarget.height;
+            List<RootCandidate> candidates = collectRootCandidates(minecraft, cameraPos, rootViewMatrix, rootProjection, partialTick, width, height);
+            if (candidates.isEmpty()) {
+                return;
+            }
+            RenderContext rootContext = rootContext(cameraPos, rootViewMatrix);
+            SceneInputs inputs = new SceneInputs(cameraState, deltaTracker, partialTick, cameraEntity, rootProjection, width, height);
+            PortalRenderWatchdog.portalViewDrawn();
+            renderingPortalView = true;
+            Camera mainCamera = minecraft.gameRenderer.mainCamera();
+            try {
+                for (RootCandidate candidate : candidates) {
+                    if (candidate.linked() == null) {
+                        continue;
+                    }
+                    try {
+                        if (renderShaderView(minecraft, inputs, rootContext, candidate.portal(), candidate.linked(), candidate.clip(), mainTarget)) {
+                            drawn.add(candidate.portal().getUUID());
+                        }
+                    } catch (RuntimeException exception) {
+                        logRenderFailure(minecraft, exception);
+                    }
+                }
+            } finally {
+                try {
+                    minecraft.getEntityRenderDispatcher().prepare(mainCamera, minecraft.crosshairPickEntity);
+                    minecraft.getBlockEntityRenderDispatcher().prepare(mainCamera.position());
+                    PortalShaderFeatures.endFrame();
+                } catch (RuntimeException exception) {
+                    logRenderFailure(minecraft, exception);
+                } finally {
+                    renderingPortalView = false;
+                }
+            }
+        } finally {
+            shaderViews = drawn;
         }
-        Vec3 cameraPos = cameraState.pos;
-        RenderTarget mainTarget = minecraft.gameRenderer.mainRenderTarget();
-        int width = mainTarget.width;
-        int height = mainTarget.height;
+    }
 
-        List<PortalEntity> portals = collectPortals(minecraft, cameraPos);
-        if (portals.isEmpty()) {
-            return;
+    private static boolean renderShaderView(Minecraft minecraft, SceneInputs inputs, RenderContext context, PortalEntity source,
+                                            PortalEntity destination, ScreenClip clip, RenderTarget mainTarget) {
+        if (!PortalTerrain.canView(minecraft, destination.getWorldPortalShape().center())) {
+            return false;
         }
+        MeshData aperture = buildAperture(context.cameraPos(), context.viewMatrix(), inputs.rootProjection(), source, inputs.partialTick(),
+                false, false);
+        if (aperture == null) {
+            return false;
+        }
+        RenderContext transformed = transformContext(context, source, destination);
+        Matrix4f clippedProjection = applyPortalClipPlane(inputs.rootProjection(), transformed, destination);
+        PortalShaderClip.begin(mainTarget, aperture);
+        try {
+            renderScene(minecraft, inputs, transformed, clippedProjection, source, destination, clip, 1, mainTarget, context,
+                    inputs.rootProjection());
+        } finally {
+            PortalShaderClip.end(mainTarget);
+        }
+        return true;
+    }
+
+    private static List<RootCandidate> collectRootCandidates(Minecraft minecraft, Vec3 cameraPos, Matrix4f rootViewMatrix,
+                                                             Matrix4f rootProjection, float partialTick, int width, int height) {
         List<RootCandidate> candidates = new ArrayList<>();
-        for (PortalEntity portal : portals) {
+        for (PortalEntity portal : collectPortals(minecraft, cameraPos)) {
             boolean custom = PortalClientHooks.customView(portal) != null;
             PortalEntity linked = custom ? null : portal.getLinkedPortal();
             if (!custom && (linked == null || !linked.isAlive()) || !portal.shouldRenderFront(cameraPos)) {
@@ -140,13 +262,34 @@ public final class PortalViewRenderer {
         if (candidates.size() > maxRootViews) {
             candidates = candidates.subList(0, maxRootViews);
         }
-        if (candidates.isEmpty()) {
-            return;
-        }
+        return candidates;
+    }
+
+    private static RenderContext rootContext(Vec3 cameraPos, Matrix4f rootViewMatrix) {
         Matrix4f cameraToWorld = new Matrix4f(rootViewMatrix).invert();
         Vector3f rootLook = cameraToWorld.transformDirection(new Vector3f(0.0F, 0.0F, -1.0F)).normalize();
         Vector3f rootUp = cameraToWorld.transformDirection(new Vector3f(0.0F, 1.0F, 0.0F)).normalize();
-        RenderContext rootContext = new RenderContext(cameraPos, new Vec3(rootLook), new Vec3(rootUp), rootViewMatrix);
+        return new RenderContext(cameraPos, new Vec3(rootLook), new Vec3(rootUp), rootViewMatrix);
+    }
+
+    private static void renderViews(Minecraft minecraft, CameraRenderState cameraState, Matrix4f rootViewMatrix, Matrix4f rootProjection,
+                                    DeltaTracker deltaTracker, float partialTick) {
+        PortalRenderWatchdog.frame();
+        Entity cameraEntity = minecraft.getCameraEntity();
+        if (cameraEntity == null || minecraft.gameRenderer == null) {
+            return;
+        }
+        Vec3 cameraPos = cameraState.pos;
+        RenderTarget mainTarget = minecraft.gameRenderer.mainRenderTarget();
+        int width = mainTarget.width;
+        int height = mainTarget.height;
+
+        List<RootCandidate> candidates = collectRootCandidates(minecraft, cameraPos, rootViewMatrix, rootProjection, partialTick, width, height);
+        if (candidates.isEmpty()) {
+            return;
+        }
+        int maxRootViews = PortalHooks.settings().maxLiveViews();
+        RenderContext rootContext = rootContext(cameraPos, rootViewMatrix);
         ViewBudget budget = new ViewBudget(maxRootViews * 2);
         SceneInputs inputs = new SceneInputs(cameraState, deltaTracker, partialTick, cameraEntity, rootProjection, width, height);
         PortalRenderWatchdog.portalViewDrawn();

@@ -134,6 +134,7 @@
     "portal.client.LevelRendererPortalViewAreaAccessor",
     "portal.client.LevelRendererPortalViewAreaMixin",
     "portal.client.LevelRendererPortalLifecycleMixin",
+    "portal.client.LevelRendererPortalShaderPassMixin",
     "portal.client.ViewAreaPortalInvoker",
     "portal.client.PortalViewChunkCacheMixin",
     "portal.client.LevelRendererPortalSceneInvoker",

@@ -32,6 +32,7 @@ allprojects {
             }
             filter {
                 includeGroup("software.bernie.geckolib")
+                includeGroup("com.geckolib")
             }
         }
         maven { url "https://api.modrinth.com/maven/" }

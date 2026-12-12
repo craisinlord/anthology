@@ -7,6 +7,7 @@ A library mod for Minecraft 1.21.1 (NeoForge and Fabric) with the engine systems
 - **Time dilation:** slow down or speed up entities, in fields or per entity
 - **Beams:** a server-driven beam with path and impact damage and optional terrain destruction
 - **Multipart entities:** extra hitboxes for big mobs, with damage multipliers per part
+- **Legs:** feet that plant on uneven ground and a body that tilts to follow them, with a GeckoLib adapter
 - **See-through portals:** linked portal pairs you can walk, ride and shoot through, and see through live
 - **Camera shake:** proximity and impact shakes, synced from the server
 - **Cross-dimension travel:** safe-landing teleports between dimensions
@@ -166,6 +167,72 @@ public class Colossus extends Monster implements MultipartEntityOwner {
 - **Interaction:** works the same way through `anthology$interactMultipartPart`.
 - **Loaders:** NeoForge uses `PartEntity`. Fabric uses a real `anthology:multipart_part` entity. Client hits are
   checked on the server before they're applied.
+
+## Legs
+
+Package `com.craisinlord.anthology.legs`. Describe the legs once per entity type, give each entity a
+`LegPlanter`, and pose the model from it every frame. It all runs on the client; the server never sees the feet.
+
+```java
+public static final LegRig LEGS = LegRig.builder()
+        .leg(new LegDefinition("front_right", new Vec3(2.0D, 0.0D, 1.5D), 0.8D, 6, 0.4D, 0))
+        .leg(new LegDefinition("front_left", new Vec3(-2.0D, 0.0D, 1.5D), 0.8D, 6, 0.4D, 1))
+        // ...one per leg
+        .tilt(15.0F, 15.0F, 0.25F)
+        .probe(1.5D, 3.0D)
+        .build();
+
+private final LegPlanter legs = new LegPlanter(LEGS);
+
+public void tick() {
+    super.tick();
+    if (this.level().isClientSide) {
+        this.legs.tick(this, this.yBodyRot);
+    }
+}
+```
+
+- **Leg definition:** a name, the foot's rest spot (right, up and ahead of the entity, in blocks at scale 1), how
+  far the planted foot may fall behind it before stepping, the step's length in ticks, its lift, and a gait group.
+  Legs in one group step together and groups take turns, so two groups of three make an insect's tripod walk.
+- **Planting:** each tick a foot's rest spot is dropped onto the ground below it (looking `probe` blocks up and
+  down, so steps and slopes work). A planted foot stays put in the world until that spot is a stride away, then it
+  steps to where the spot will be when the step lands. Over a drop with no ground in reach, it keeps its rest
+  height. Entity scale is handled for you.
+- **Tilt:** the body tips and leans to a plane fitted through the planted feet, up to the rig's limits, and rises
+  or sinks to match. It eases there at the rig's smoothing rate.
+- **Control:** `setLocked(true)` keeps every foot where it is (a creature bracing itself). `reset()` puts the feet
+  straight back on their rest spots, for after a teleport or a scripted move. Big jumps reset on their own.
+- **Reading it:** `pose(entity, bodyYaw, partialTick)` returns a `LegPose`: each foot in the entity's own frame,
+  plus pitch, roll and lift. `LegPose.rest(rig)` is the same thing on flat ground.
+- **`TwoBoneIk`:** the solver underneath, free to use on its own. Give it a hip, knee and foot as they sit in the
+  bind pose, a target and a pole for the knee, and it returns the hip and knee rotations as quaternions.
+
+### With GeckoLib
+
+`com.craisinlord.anthology.legs.geckolib.GeoLegRig` puts a `LegPose` onto a GeckoLib model. Only load it if your
+mod already depends on GeckoLib.
+
+```java
+private static final GeoLegRig RIG = new GeoLegRig("body", List.of(
+        new GeoLegRig.Chain("right_front_leg", "right_front_leg2", "right_front_foot"),
+        new GeoLegRig.Chain("left_front_leg", "left_front_leg2", "left_front_foot")));
+
+@Override
+public void setCustomAnimations(Spider animatable, long instanceId, AnimationState<Spider> state) {
+    float partialTick = state.getPartialTick();
+    float yaw = Mth.rotLerp(partialTick, animatable.yBodyRotO, animatable.yBodyRot);
+    RIG.apply(this, animatable.legs().pose(animatable, yaw, partialTick), 1.0F);
+}
+```
+
+- **Chains:** hip, knee and a foot bone at the tip of each leg, in the same order as the rig. Lengths come from
+  the bones' pivots, so the bind pose can point the leg any way. Knees bend up unless you pass another pole.
+- **The animation still counts.** The weight blends between the clip's leg rotations and the solve. Whatever a
+  clip does to a foot bone's position is added to that foot's target, so a stomp or a raised claw still plays.
+- **Root bone:** gets the pitch, roll and lift. Put the hips inside it.
+- **Leftovers:** the bones it touches are reset to the animation's values before the next frame, so nothing builds
+  up between frames.
 
 ## See-through portals
 

@@ -1,0 +1,124 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+base {
+    archivesName = mod_id
+}
+version = "${mod_version}+26.4-neoforge"
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    withSourcesJar()
+}
+
+sourceSets {
+    main {
+        java {
+            srcDirs project(':common-26.4').file('src/main/java'), project.file('src/main/java')
+        }
+        resources {
+            srcDirs project(':common-26.4').file('src/main/resources'), project.file('src/main/resources')
+        }
+    }
+}
+
+neoForge {
+    version = neoforge_version_26_4
+    mods {
+        create(mod_id) {
+            sourceSet sourceSets.main
+        }
+    }
+    runs {
+        client { client() }
+        server { server() }
+    }
+}
+
+configurations {
+    sodiumRuntime
+}
+
+dependencies {
+    compileOnly "com.geckolib:geckolib-neoforge-26.4:${geckolib_version_26_4}"
+    compileOnly "maven.modrinth:AANobbMI:${sodium_modrinth_version_neoforge_26_4}"
+}
+
+def sodiumCompileJar = layout.buildDirectory.file("sodium/sodium-neoforge-0.9.4+mc26.4-mod.jar")
+
+tasks.register('extractSodiumCompileJar') {
+    def sodiumArtifact = configurations.sodiumRuntime.singleFile
+    inputs.file sodiumArtifact
+    outputs.file sodiumCompileJar
+    doLast {
+        def sourceArchive = new java.util.zip.ZipFile(sodiumArtifact)
+        try {
+            def nested = sourceArchive.getEntry('META-INF/jarjar/net.caffeinemc.sodium-neoforge-0.9.4+mc26.4-mod.jar')
+            if (nested == null) {
+                throw new GradleException('The NeoForge Sodium artifact does not contain its renderer module')
+            }
+            def output = sodiumCompileJar.get().asFile
+            output.parentFile.mkdirs()
+            sourceArchive.getInputStream(nested).withCloseable { input ->
+                output.withOutputStream { stream -> input.transferTo(stream) }
+            }
+        } finally {
+            sourceArchive.close()
+        }
+    }
+}
+
+sourceSets.main.compileClasspath += files(sodiumCompileJar)
+tasks.named('compileJava') {
+    dependsOn tasks.named('extractSodiumCompileJar')
+}
+
+neoForge.runs.named('client') {
+    additionalRuntimeClasspathConfiguration.extendsFrom(configurations.sodiumRuntime)
+}
+
+dependencies {
+    sodiumRuntime "maven.modrinth:AANobbMI:${sodium_modrinth_version_neoforge_26_4}"
+}
+
+tasks.withType(ProcessResources).configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    def replaceProperties = [
+        version: project.version,
+        mod_id: mod_id,
+        mod_name: mod_name,
+        mod_description: mod_description,
+        mod_author: mod_author,
+        homepage_url: homepage_url,
+        issues_url: issues_url
+    ]
+    inputs.properties replaceProperties
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand replaceProperties
+    }
+}
+
+tasks.withType(Copy).configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.withType(Jar).configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            groupId = rootProject.group
+            artifactId = "${mod_id}-neoforge-26.4"
+            version = project.version
+            artifact jar
+            artifact sourcesJar
+            pom {
+                name = "${mod_name} (NeoForge 26.4)"
+                description = mod_description
+            }
+        }
+    }
+}

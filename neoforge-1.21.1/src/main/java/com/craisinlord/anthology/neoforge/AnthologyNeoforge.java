@@ -126,6 +126,7 @@ public final class AnthologyNeoforge {
 
     private static void playerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            GravitySync.syncToPlayer(player, player);
             ChronosphereManager.refresh(player);
             TimeDilationManager.resyncPersistentEffects(player);
         }
@@ -133,6 +134,7 @@ public final class AnthologyNeoforge {
 
     private static void playerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            GravitySync.syncToPlayer(player, player);
             ChronosphereManager.refresh(player);
             TimeDilationManager.resyncPersistentEffects(player);
         }
@@ -140,6 +142,7 @@ public final class AnthologyNeoforge {
 
     private static void playerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            GravitySync.syncToPlayer(player, player);
             ChronosphereManager.refresh(player);
         }
     }

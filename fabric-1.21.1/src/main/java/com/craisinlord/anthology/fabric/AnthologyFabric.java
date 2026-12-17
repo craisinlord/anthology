@@ -71,14 +71,19 @@ public final class AnthologyFabric implements ModInitializer {
         });
         ServerTickEvents.END_SERVER_TICK.register(TimeDilationManager::tickServer);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            GravitySync.syncToPlayer(handler.player, handler.player);
             ChronosphereManager.refresh(handler.player);
             TimeDilationManager.resyncPersistentEffects(handler.player);
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            GravitySync.syncToPlayer(newPlayer, newPlayer);
             ChronosphereManager.refresh(newPlayer);
             TimeDilationManager.resyncPersistentEffects(newPlayer);
         });
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> ChronosphereManager.refresh(player));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            GravitySync.syncToPlayer(player, player);
+            ChronosphereManager.refresh(player);
+        });
     }
 
     private static <T extends CustomPacketPayload> void registerServerbound(AnthologyNetwork.ServerboundPayload<T> payload) {

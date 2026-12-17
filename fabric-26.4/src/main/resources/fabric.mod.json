@@ -24,6 +24,7 @@
   },
   "mixins": [
     "anthology-common.mixins.json",
+    "anthology-compat.mixins.json",
     "anthology-fabric.mixins.json",
     "anthology-sodium.mixins.json"
   ],

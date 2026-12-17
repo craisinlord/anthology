@@ -1,6 +1,7 @@
 package com.craisinlord.anthology.portal.client;
 
 import com.craisinlord.anthology.mixins.portal.client.SectionOcclusionGraphPortalAccessor;
+import com.craisinlord.anthology.portal.client.PortalSectionGraphMarker;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.ArrayList;
@@ -167,6 +168,7 @@ public final class PortalSectionViews {
         private Vec3 seed;
 
         private View(ViewArea area, SectionOcclusionGraph mainGraph) {
+            ((PortalSectionGraphMarker) this.graph).anthology$markPortalGraph();
             this.graph.waitAndReset(area);
             SectionOcclusionGraphPortalAccessor main = (SectionOcclusionGraphPortalAccessor) mainGraph;
             this.graph.updateLoadedChunks(main.anthology$getLoadedChunks().clone(), new LongOpenHashSet());

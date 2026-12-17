@@ -12,7 +12,6 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.ArrayList;
@@ -23,6 +22,7 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.SectionUpdateTracker;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.DynamicGpuData;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
@@ -130,23 +130,17 @@ final class VanillaPortalTerrain implements PortalTerrain {
                 dispatcher.uploadTerrainBuffersToGpu();
                 long now = Util.getMillis();
                 long fadeDuration = fadeDuration(minecraft);
+                int formatSizeBytes = BindGroupLayouts.TERRAIN_VERTEX_TEXEL_FORMAT.blockSize();
                 for (SectionRenderDispatcher.RenderSection section : this.sections) {
                     SectionMesh mesh = section.getSectionMesh();
                     BlockPos renderOffset = section.getRenderOrigin();
-                    int sectionIndex = -1;
                     for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
                         SectionMesh.SectionDraw draw = mesh.getSectionDraw(layer);
                         SectionRenderDispatcher.RenderSectionBufferSlice slice = dispatcher.getRenderSectionSlice(mesh, layer);
                         if (slice == null || draw == null || draw.hasCustomIndexBuffer() && slice.indexBuffer() == null) {
                             continue;
                         }
-                        if (sectionIndex == -1) {
-                            sectionIndex = sectionInfos.size();
-                            sectionInfos.add(new DynamicGpuData.ChunkSectionInfo(renderOffset.getX(), renderOffset.getY(), renderOffset.getZ(),
-                                    section.getVisibility(now, fadeDuration), 0, 0));
-                        }
                         int combinedHash = 173 + layer.ordinal();
-                        VertexFormat vertexFormat = layer.pipeline(false, false, false, false, null, false).getVertexFormatBinding(0);
                         GpuBuffer vertexBuffer = slice.vertexBuffer();
                         combinedHash = 31 * combinedHash + vertexBuffer.hashCode();
                         int firstIndex = 0;
@@ -163,7 +157,13 @@ final class VanillaPortalTerrain implements PortalTerrain {
                             combinedHash = 31 * combinedHash + indexType.hashCode();
                             firstIndex = (int) (slice.indexBufferOffset() / indexType.bytes);
                         }
-                        int baseVertex = (int) (slice.vertexBufferOffset() / vertexFormat.getVertexSize());
+                        long faceCount = Long.divideUnsigned(draw.indexCount(), 6L);
+                        long bakedFaceStartOffset = slice.vertexBufferOffset() + faceCount * layer.vertexBufferFaceSize();
+                        int vertexStartIndex = (int) Long.divideUnsigned(slice.vertexBufferOffset(), formatSizeBytes);
+                        int bakedFaceStartIndex = (int) Long.divideUnsigned(bakedFaceStartOffset, formatSizeBytes);
+                        int sectionIndex = sectionInfos.size();
+                        sectionInfos.add(new DynamicGpuData.ChunkSectionInfo(renderOffset.getX(), renderOffset.getY(), renderOffset.getZ(),
+                                section.getVisibility(now, fadeDuration), vertexStartIndex, bakedFaceStartIndex));
                         List<DrawGroup> layerGroups = drawGroups.get(layer);
                         DrawGroup group;
                         if (layer.translucent()) {
@@ -178,7 +178,7 @@ final class VanillaPortalTerrain implements PortalTerrain {
                                 groupCache.put(combinedHash, group);
                             }
                         }
-                        group.draws().add(new DynamicGpuData.IndexedDraw(draw.indexCount(), 1, firstIndex, baseVertex, sectionIndex));
+                        group.draws().add(new DynamicGpuData.IndexedDraw(draw.indexCount(), 1, firstIndex, 0, sectionIndex));
                     }
                 }
             } finally {

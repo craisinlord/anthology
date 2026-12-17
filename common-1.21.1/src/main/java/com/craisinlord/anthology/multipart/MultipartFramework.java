@@ -97,9 +97,10 @@ public final class MultipartFramework {
         if (parts == null) {
             return;
         }
+        MultipartFrame frame = MultipartFrame.of((Entity) owner);
         for (Entity part : parts) {
             if (part instanceof MultipartPartAccess access) {
-                access.anthology$syncFromParent();
+                access.anthology$syncFromParent(frame);
             }
         }
     }

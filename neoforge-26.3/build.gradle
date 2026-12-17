@@ -38,6 +38,10 @@ neoForge {
 
 dependencies {
     compileOnly "maven.modrinth:geckolib:${geckolib_modrinth_version_neoforge_26_3}"
+    compileOnly("com.zigythebird.playeranim:PlayerAnimationLib:${player_animation_lib_version_26}") {
+        capabilities { requireCapability("com.zigythebird.playeranim:PlayerAnimationLib-26.3-neoforge") }
+        exclude group: "net.neoforged", module: "neoforge"
+    }
     compileOnly files(rootProject.file("compile_jars/sodium-fabric-0.9.3-alpha.1+mc26.3.jar"))
 }
 

@@ -1,11 +1,12 @@
 package com.craisinlord.anthology.neoforge.multipart;
 
 import com.craisinlord.anthology.multipart.MultipartEntityOwner;
+import com.craisinlord.anthology.multipart.MultipartFrame;
 import com.craisinlord.anthology.multipart.MultipartFramework;
 import com.craisinlord.anthology.multipart.MultipartPartAccess;
 import com.craisinlord.anthology.multipart.MultipartPartDefinition;
-import com.craisinlord.anthology.gravity.GravityApi;
-import com.craisinlord.anthology.gravity.GravityRotationUtil;
+import com.craisinlord.anthology.multipart.PassableParts;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -69,31 +70,24 @@ public class MultipartPartEntity extends PartEntity<Entity> implements OwnableEn
     @Override
     public void anthology$syncFromParent() {
         Entity parent = this.getParent();
-        if (parent == null || parent.isRemoved()) {
+        if (parent != null) {
+            this.anthology$syncFromParent(MultipartFrame.of(parent));
+        }
+    }
+
+    @Override
+    public void anthology$syncFromParent(MultipartFrame frame) {
+        Entity parent = this.getParent();
+        MultipartPartDefinition definition = this.definition;
+        if (parent == null || definition == null || parent.isRemoved()) {
             return;
         }
 
-        GravityApi.applySyncedState(
-                this,
-                GravityApi.getGravityDirection(parent),
-                GravityApi.getPrevGravityDirection(parent),
-                GravityApi.isGravityForced(parent),
-                GravityApi.getTransitionDuration(parent),
-                GravityApi.getTransitionRemaining(parent)
-        );
-
+        frame.applyGravity(this);
         double oldX = this.getX();
         double oldY = this.getY();
         double oldZ = this.getZ();
-        double yawRadians = Math.toRadians(parent.getYRot());
-        Vec3 forward = new Vec3(-Math.sin(yawRadians), 0.0D, Math.cos(yawRadians));
-        Vec3 right = new Vec3(forward.z, 0.0D, -forward.x);
-        Vec3 localOffset = new Vec3(
-                forward.x * this.definition.forwardOffset() + right.x * this.definition.lateralOffset(),
-                this.definition.yOffset(),
-                forward.z * this.definition.forwardOffset() + right.z * this.definition.lateralOffset());
-        Vec3 offset = GravityRotationUtil.vecPlayerToWorld(localOffset, GravityApi.getGravityDirection(parent));
-        Vec3 position = parent.position().add(offset);
+        Vec3 position = frame.position(definition);
         this.setPos(position.x, position.y, position.z);
         this.setRot(parent.getYRot(), parent.getXRot());
         this.xo = oldX;
@@ -125,7 +119,7 @@ public class MultipartPartEntity extends PartEntity<Entity> implements OwnableEn
 
     @Override
     public boolean canBeCollidedWith(@Nullable Entity other) {
-        return !this.isRemoved();
+        return !this.isRemoved() && !PassableParts.passable(this.getParent());
     }
 
     @Override
@@ -194,7 +188,7 @@ public class MultipartPartEntity extends PartEntity<Entity> implements OwnableEn
     }
 
     @Override
-    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
     }
 
     @Override

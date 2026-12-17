@@ -1,7 +1,6 @@
 package com.craisinlord.anthology.time;
 
 import com.craisinlord.anthology.effect.AnthologyEffects;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -12,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import com.craisinlord.anthology.effect.DilatedMobEffect;
 import com.craisinlord.anthology.effect.ContractedMobEffect;
@@ -66,19 +66,26 @@ public final class TimeDilationManager {
         if (!(entity.level() instanceof ServerLevel level) || entity instanceof TimeDilationFieldEntity) {
             return;
         }
-        boolean hookTracked = TimeDilationHooks.isTracked(entity);
-        boolean hasEffect = entity instanceof net.minecraft.world.entity.LivingEntity living
-                && ((AnthologyEffects.dilated() != null && living.hasEffect(AnthologyEffects.dilated()))
-                || (AnthologyEffects.contracted() != null && living.hasEffect(AnthologyEffects.contracted())));
+        TrackingState tracking = TRACKING.get(level);
+        if (tracking != null && tracking.entities.contains(entity)) {
+            return;
+        }
         if (entity instanceof TimeDilationEntityAccess access
                 && Math.abs(access.anthology$getTimeDilationRate() - TimeDilationMath.NORMAL_RATE) < 0.001D
                 && Math.abs(access.anthology$getInheritedTimeDilationRate() - TimeDilationMath.NORMAL_RATE) < 0.001D
                 && Math.abs(TimeDilationApi.getVehicleRate(entity) - TimeDilationMath.NORMAL_RATE) < 0.001D
                 && !TimeDilationApi.hasPersonalRates(entity)
-                && !hookTracked && !hasEffect) {
+                && !hasDilationEffect(entity)
+                && !TimeDilationHooks.isTracked(entity)) {
             return;
         }
         TRACKING.computeIfAbsent(level, ignored -> new TrackingState()).entities.add(entity);
+    }
+
+    private static boolean hasDilationEffect(Entity entity) {
+        return entity instanceof LivingEntity living
+                && ((AnthologyEffects.dilated() != null && living.hasEffect(AnthologyEffects.dilated()))
+                || (AnthologyEffects.contracted() != null && living.hasEffect(AnthologyEffects.contracted())));
     }
 
     public static void resyncPersistentEffects(ServerPlayer player) {
@@ -141,11 +148,15 @@ public final class TimeDilationManager {
         var iterator = tracking.entities.iterator();
         while (iterator.hasNext()) {
             Entity entity = iterator.next();
+            if (!entity.isAlive() || entity.isRemoved()) {
+                iterator.remove();
+                continue;
+            }
             if (!(entity instanceof TimeDilationEntityAccess access) || entity instanceof TimeDilationFieldEntity) {
                 continue;
             }
             if (entity.typeHolder().is(TimeDilationTags.TIME_DILATION_IMMUNE)) {
-                if (AnthologyEffects.dilated() != null && entity instanceof net.minecraft.world.entity.LivingEntity living) {
+                if (AnthologyEffects.dilated() != null && entity instanceof LivingEntity living) {
                     living.removeEffect(AnthologyEffects.dilated());
                 }
                 TimeDilationApi.clearRate(entity);
@@ -156,14 +167,14 @@ public final class TimeDilationManager {
             double fieldRate = TimeDilationFieldSampler.sample(fields, entity);
             double effectRate = TimeDilationMath.NORMAL_RATE;
             if (AnthologyEffects.dilated() != null
-                    && entity instanceof net.minecraft.world.entity.LivingEntity living) {
+                    && entity instanceof LivingEntity living) {
                 var effect = living.getEffect(AnthologyEffects.dilated());
                 if (effect != null) {
                     effectRate = DilatedMobEffect.rateForAmplifier(effect.getAmplifier());
                 }
             }
             if (AnthologyEffects.contracted() != null
-                    && entity instanceof net.minecraft.world.entity.LivingEntity living) {
+                    && entity instanceof LivingEntity living) {
                 var effect = living.getEffect(AnthologyEffects.contracted());
                 if (effect != null) {
                     effectRate = Math.max(effectRate, ContractedMobEffect.rateForAmplifier(effect.getAmplifier()));
@@ -227,9 +238,7 @@ public final class TimeDilationManager {
                 TimeDilationApi.syncEntityRate(entity, rate);
             }
 
-            boolean hasDilationEffect = entity instanceof net.minecraft.world.entity.LivingEntity living
-                    && ((AnthologyEffects.dilated() != null && living.hasEffect(AnthologyEffects.dilated()))
-                    || (AnthologyEffects.contracted() != null && living.hasEffect(AnthologyEffects.contracted())));
+            boolean hasDilationEffect = hasDilationEffect(entity);
             boolean hasInheritedRate = Math.abs(access.anthology$getInheritedTimeDilationRate() - TimeDilationMath.NORMAL_RATE) >= 0.001D;
             boolean hasActiveRate = Math.abs(access.anthology$getTimeDilationRate() - TimeDilationMath.NORMAL_RATE) >= 0.001D;
             if (!hasDilationEffect && !hasInheritedRate && !hasActiveRate
@@ -237,7 +246,6 @@ public final class TimeDilationManager {
                 iterator.remove();
             }
         }
-        tracking.entities.removeIf(entity -> !entity.isAlive() || entity.isRemoved());
     }
 
     private static final class TrackingState {

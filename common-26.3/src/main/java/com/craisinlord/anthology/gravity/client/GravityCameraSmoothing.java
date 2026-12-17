@@ -44,6 +44,12 @@ public final class GravityCameraSmoothing {
         return shift;
     }
 
+    public static void reset() {
+        tracked.clear();
+        shift = 0.0D;
+        shiftVelocity = 0.0D;
+    }
+
     private static void advance(Entity entity, float partialTick) {
         long now = System.nanoTime();
         double y = entity.getPosition(partialTick).y;

@@ -1,5 +1,7 @@
 package com.craisinlord.anthology.gravity;
 
+import net.minecraft.world.phys.Vec3;
+
 public interface GravityAccess {
     GravityDirection anthology$getGravityDirection();
 
@@ -16,6 +18,8 @@ public interface GravityAccess {
 
     int anthology$getGravityTransitionRemaining();
 
+    Vec3 anthology$getGravityTransitionAxis();
+
     void anthology$setGravityState(GravityDirection direction, boolean forced, GravityTransition transition);
 
     void anthology$setAirborneGravityState(GravityDirection direction, boolean forced, GravityTransition transition);
@@ -25,7 +29,8 @@ public interface GravityAccess {
             GravityDirection previousDirection,
             boolean forced,
             int transitionDuration,
-            int transitionRemaining
+            int transitionRemaining,
+            Vec3 transitionAxis
     );
 
     void anthology$resetGravityState();

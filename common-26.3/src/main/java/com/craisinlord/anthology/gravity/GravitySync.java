@@ -28,7 +28,8 @@ public final class GravitySync {
                 GravityApi.getPrevGravityDirection(entity),
                 GravityApi.isGravityForced(entity),
                 GravityApi.getTransitionDuration(entity),
-                GravityApi.getTransitionRemaining(entity)
+                GravityApi.getTransitionRemaining(entity),
+                GravityApi.getTransitionAxis(entity)
         );
     }
 
@@ -40,13 +41,22 @@ public final class GravitySync {
         if (entity == null) {
             return;
         }
+        boolean sameDirection = GravityApi.getGravityDirection(entity) == payload.direction();
+        boolean hadAxis = GravityApi.getTransitionAxis(entity) != null;
+        float finishedYaw = GravityApi.transitionYaw(entity);
         GravityApi.applySyncedState(
                 entity,
                 payload.direction(),
                 payload.previousDirection(),
                 payload.forced(),
                 payload.transitionDuration(),
-                payload.transitionRemaining()
+                payload.transitionRemaining(),
+                payload.transitionAxis()
         );
+        if (sameDirection && hadAxis && payload.transitionAxis() == null) {
+            GravityApi.turnYaw(entity, finishedYaw);
+        } else if (sameDirection && !hadAxis && payload.transitionAxis() != null && entity.tickCount > 0) {
+            GravityApi.turnYaw(entity, -GravityApi.transitionYaw(entity));
+        }
     }
 }

@@ -692,6 +692,7 @@ public final class PortalViewRenderer {
             CameraPortalViewAccessor state = (CameraPortalViewAccessor) (Object) this;
             state.anthology$setInitialized(true);
             state.anthology$setDetached(true);
+            state.anthology$setFogType(state.anthology$calculateFogType());
             this.attributeProbe().tick(level, position);
         }
     }

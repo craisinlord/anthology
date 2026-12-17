@@ -1,16 +1,16 @@
 package com.craisinlord.anthology.mixins.gravity;
 
-import com.craisinlord.anthology.gravity.GravityHooks;
 import com.craisinlord.anthology.gravity.GravityApi;
 import com.craisinlord.anthology.gravity.GravityDirection;
+import com.craisinlord.anthology.gravity.GravityHooks;
 import com.craisinlord.anthology.gravity.GravityRotationUtil;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
@@ -18,12 +18,13 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
@@ -64,9 +65,14 @@ public abstract class LivingEntityMixin {
         return -worldY;
     }
 
-    @org.spongepowered.asm.mixin.injection.Inject(method = "calculateEntityAnimation", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "calculateEntityAnimation", at = @At("HEAD"), cancellable = true)
     private void anthology$fixEntityAnimation(boolean flutter, CallbackInfo ci) {
         LivingEntity entity = (LivingEntity) (Object) this;
+        if (entity.getVehicle() instanceof TurningSlabEntity slab) {
+            entity.walkAnimation.update(Math.min((float) slab.strideOf(entity) * 4.0F, 1.0F), 0.4F);
+            ci.cancel();
+            return;
+        }
         if (!GravityApi.isGravityInverted(entity)) return;
         ci.cancel();
 
@@ -104,7 +110,7 @@ public abstract class LivingEntityMixin {
         return false;
     }
 
-    @org.spongepowered.asm.mixin.injection.Inject(method = "getLocalBoundsForPose", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getLocalBoundsForPose", at = @At("RETURN"), cancellable = true)
     private void anthology$fixLocalBoundsForPose(Pose pose, CallbackInfoReturnable<AABB> cir) {
         GravityDirection direction = GravityApi.getGravityDirection((Entity) (Object) this);
         if (!direction.isInverted()) return;

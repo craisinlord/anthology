@@ -1,6 +1,7 @@
 package com.craisinlord.anthology.gravity;
 
 import com.craisinlord.anthology.effect.AnthologyEffects;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -35,6 +36,9 @@ public final class MountedGravityHelper {
     }
 
     private static void syncRootStack(Entity root, LivingEntity ignoredEffectSource) {
+        if (root instanceof TurningSlabEntity) {
+            return;
+        }
         boolean shouldInvert = stackHasInvertedEffect(root, ignoredEffectSource);
         applyGravityState(root, shouldInvert);
         for (Entity passenger : root.getIndirectPassengers()) {
@@ -65,10 +69,15 @@ public final class MountedGravityHelper {
         GravityAccess access = (GravityAccess) entity;
         if (shouldInvert && entity.getType() != EntityTypes.VEX) {
             if (!access.anthology$isEffectGravityManaged()) {
+                GravityDirection currentDirection = GravityApi.getGravityDirection(entity);
                 if (GravityApi.isGravityForced(entity)) {
-                    return;
+                    if (currentDirection != GravityDirection.UP) {
+                        return;
+                    }
+                    access.anthology$setEffectGravityManaged(true, GravityDirection.DOWN);
+                } else {
+                    access.anthology$setEffectGravityManaged(true, currentDirection);
                 }
-                access.anthology$setEffectGravityManaged(true, GravityApi.getGravityDirection(entity));
             }
             if (GravityApi.getGravityDirection(entity) != GravityDirection.UP || !GravityApi.isGravityForced(entity)) {
                 access.anthology$setGravityState(GravityDirection.UP, true, STACK_TRANSITION);

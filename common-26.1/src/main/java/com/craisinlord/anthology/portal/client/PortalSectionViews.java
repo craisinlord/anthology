@@ -137,6 +137,7 @@ public final class PortalSectionViews {
         private Frustum updateFrustum;
 
         private View(ViewArea area) {
+            ((PortalSectionGraphMarker) this.graph).anthology$markPortalGraph();
             this.graph.waitAndReset(area);
         }
 

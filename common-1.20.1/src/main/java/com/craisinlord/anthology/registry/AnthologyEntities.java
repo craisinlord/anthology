@@ -1,6 +1,7 @@
 package com.craisinlord.anthology.registry;
 
 import com.craisinlord.anthology.time.TimeDilationFieldEntity;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.MobCategory;
 
 public final class AnthologyEntities {
     private static Supplier<EntityType<TimeDilationFieldEntity>> timeDilationField;
+    private static Supplier<EntityType<TurningSlabEntity>> turningSlab;
 
     private AnthologyEntities() {
     }
@@ -23,6 +25,14 @@ public final class AnthologyEntities {
                         .fireImmune()
                         .build("time_dilation_field"));
         LegacyIds.add(Registries.ENTITY_TYPE, "time_dilation_field");
+        turningSlab = (Supplier<EntityType<TurningSlabEntity>>) registrar.apply("turning_slab",
+                () -> EntityType.Builder.<TurningSlabEntity>of(TurningSlabEntity::new, MobCategory.MISC)
+                        .sized(0.1F, 0.1F)
+                        .clientTrackingRange(128)
+                        .updateInterval(1)
+                        .fireImmune()
+                        .build("turning_slab"));
+        LegacyIds.add(Registries.ENTITY_TYPE, "turning_slab");
     }
 
     public static EntityType<TimeDilationFieldEntity> timeDilationField() {
@@ -30,5 +40,12 @@ public final class AnthologyEntities {
             ContentBootstrap.ensure();
         }
         return timeDilationField.get();
+    }
+
+    public static EntityType<TurningSlabEntity> turningSlab() {
+        if (turningSlab == null) {
+            ContentBootstrap.ensure();
+        }
+        return turningSlab.get();
     }
 }

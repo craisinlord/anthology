@@ -3,6 +3,7 @@ package com.craisinlord.anthology.fabric;
 import com.craisinlord.anthology.Anthology;
 import com.craisinlord.anthology.gravity.GravityCommand;
 import com.craisinlord.anthology.gravity.GravitySync;
+import com.craisinlord.anthology.slab.TurningSlabCommand;
 import com.craisinlord.anthology.fabric.multipart.MultipartPartEntity;
 import com.craisinlord.anthology.multipart.MultipartFramework;
 import com.craisinlord.anthology.network.AnthologyNetwork;
@@ -61,6 +62,7 @@ public final class AnthologyFabric implements ModInitializer {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> {
             GravityCommand.register(dispatcher);
+            TurningSlabCommand.register(dispatcher);
             TimeDilationCommand.register(dispatcher);
         });
         EntityTrackingEvents.START_TRACKING.register((trackedEntity, player) -> {

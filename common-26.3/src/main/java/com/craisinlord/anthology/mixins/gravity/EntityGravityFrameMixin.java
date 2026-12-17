@@ -3,6 +3,7 @@ package com.craisinlord.anthology.mixins.gravity;
 import com.craisinlord.anthology.gravity.GravityApi;
 import com.craisinlord.anthology.gravity.GravityDirection;
 import com.craisinlord.anthology.gravity.GravityRotationUtil;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.core.BlockPos;
@@ -13,11 +14,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -82,6 +83,11 @@ public abstract class EntityGravityFrameMixin {
     @Inject(method = "getViewVector", at = @At("RETURN"), cancellable = true)
     private void anthology$rotateViewVector(float partialTick, CallbackInfoReturnable<Vec3> cir) {
         Entity entity = (Entity) (Object) this;
+        if (GravityApi.getTransitionAxis(entity) != null) {
+            Vector3f view = cir.getReturnValue().toVector3f().rotate(GravityRotationUtil.getWorldTransitionQuaternion(entity, partialTick));
+            cir.setReturnValue(new Vec3(view));
+            return;
+        }
         GravityDirection direction = GravityApi.getGravityDirection(entity);
         if (!direction.isInverted()) {
             return;
@@ -135,6 +141,13 @@ public abstract class EntityGravityFrameMixin {
             return;
         }
         cir.setReturnValue(BlockPos.containing(entity.position().add(0.0D, 0.20000000298023224D, 0.0D)));
+    }
+
+    @Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
+    private void anthology$ignoreWallsOnTurningSlab(CallbackInfoReturnable<Boolean> cir) {
+        if (((Entity) (Object) this).getRootVehicle() instanceof TurningSlabEntity) {
+            cir.setReturnValue(false);
+        }
     }
 
     @WrapOperation(method = "isInWall",

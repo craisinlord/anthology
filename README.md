@@ -1,6 +1,6 @@
 # Anthology
 
-A library mod for Minecraft 1.21.1 (NeoForge and Fabric) with the engine systems behind
+A library mod for Minecraft 1.20.1 (Forge), 1.21.1, and 26.1, 26.3, and 26.4 (NeoForge and Fabric) with the engine systems behind
 [Antarchy](https://www.curseforge.com/minecraft/mc-mods/antarchy), so other mods can use them:
 
 - **Gravity:** flip any entity's gravity, with smooth camera, movement, collision and projectile handling
@@ -8,12 +8,15 @@ A library mod for Minecraft 1.21.1 (NeoForge and Fabric) with the engine systems
 - **Beams:** a server-driven beam with path and impact damage and optional terrain destruction
 - **Multipart entities:** extra hitboxes for big mobs, with damage multipliers per part
 - **Legs:** feet that plant on uneven ground and a body that tilts to follow them, with a GeckoLib adapter
+- **Boss toolkit:** telegraphed ground marks, arena floor scans with a fairness check, scripted motion paths and
+  budgeted terrain carving
+- **Turning slabs:** boxes of real blocks that turn over with everything standing on them, or hold as walls and hatches
 - **See-through portals:** linked portal pairs you can walk, ride and shoot through, and see through live
 - **Camera shake:** proximity and impact shakes, synced from the server
 - **Cross-dimension travel:** safe-landing teleports between dimensions
 
 On its own it adds three effects (Inverted, Dilated, Contracted), the
-time-dilation field entity, and the `/gravity` and `/timedilation` commands. Everything else does nothing until a mod uses it.
+time-dilation field entity, and the `/gravity`, `/timedilation` and `/anthology slab` commands. Everything else does nothing until a mod uses it.
 
 ### Where to register hooks
 
@@ -167,6 +170,8 @@ public class Colossus extends Monster implements MultipartEntityOwner {
 - **Interaction:** works the same way through `anthology$interactMultipartPart`.
 - **Loaders:** NeoForge uses `PartEntity`. Fabric uses a real `anthology:multipart_part` entity. Client hits are
   checked on the server before they're applied.
+- **Passable parts:** implement `PassableParts` on the owner and its parts stop blocking movement while still
+  taking hits.
 
 ## Legs
 
@@ -233,6 +238,104 @@ public void setCustomAnimations(Spider animatable, long instanceId, AnimationSta
 - **Root bone:** gets the pitch, roll and lift. Put the hips inside it.
 - **Leftovers:** the bones it touches are reset to the animation's values before the next frame, so nothing builds
   up between frames.
+- **GeckoLib 5 (26.x):** bones can't be edited in place, so the call is `RIG.apply(snapshots, pose, weight)` with the
+  frame's `BoneSnapshots`, from your renderer's `adjustModelBonesForRender`. Carry the `LegPose` in your render state.
+
+## Boss toolkit
+
+Packages `com.craisinlord.anthology.boss`, `boss.ground` and `boss.client`.
+
+### Ground marks
+
+A `GroundMark` is a telegraph drawn on the floor: it fades in at `show`, fills up and hits at `strike`.
+
+```java
+long now = BossClock.now(level);
+GroundMark slam = GroundMark.circle(impact, 6.0D, now, now + 20L);
+GroundMark charge = GroundMark.lane(boss.position(), yaw, 2.5D, 24.0D, now, now + 16L, 0.0D);
+GroundMark tracker = GroundMark.aimCircle(target.getId(), 4.0D, now, now + 30L);
+```
+
+- **Shapes:** `circle`, `band`, `lane`, `ring`, `acidRing`, `shadow`, `trap`, `sweep` and `wedge`, plus `aimCircle`,
+  `aimLane` and `prize`, which follow an entity until `locked`.
+- **Drawing:** implement `GroundMarkSource` on the entity and return its live marks from `groundMarks()`. Sync the
+  list to clients yourself; `GroundMarks.save`/`load` turn it into NBT. Anthology draws every loaded source's marks
+  on the floor under them, upside down too, with a shader that falls back to plain quads under Iris.
+- **Hits:** `contains`, `containsAt` and `covers` test a position against the mark, with `PLAYER_PADDING` for a
+  player's width.
+- **Time:** use `BossClock.now(level)` for mark times on both sides. The client clock stays in step with the server.
+
+### Fight floor and fairness
+
+```java
+FightFloor floor = FightFloor.scan(level, boss.position());
+boolean fair = EscapePlanner.staysFair(floor, marksBefore, marksAfter, player.getX(), player.getZ(), now);
+```
+
+- **`FightFloor`:** scans standable ground within 30 blocks of a center, flood-filled from the middle. It answers
+  `open`, `height`, `onGround`, `reach`, `openSky` and `nearestOpen`.
+- **`EscapePlanner`:** steps a player across the floor over time and checks they can still get clear of every
+  mark. Use `staysFair` before adding an attack and drop the attack when it returns false.
+- **`GroundSurface`:** the floor or ceiling height of one column, as the marks and floor see it.
+
+### Motion paths
+
+```java
+MotionPath leap = MotionPath.from(now, boss.position())
+        .arc(20.0D, landing, MotionPath.Ease.OUT, 6.0D)
+        .build();
+Vec3 at = leap.at(BossClock.now(level) + partialTick);
+```
+
+Keyframed positions with `LINEAR`, `SMOOTH`, `IN` or `OUT` easing and optional arcs. Key ticks count from the
+start time; `at` takes an absolute time. Saved with `save`/`load`, for moves that must land exactly where they
+were telegraphed.
+
+### Terrain carving
+
+```java
+RingBreaker carve = RingBreaker.court(center, 34.0D, 12);
+carve.tick(serverLevel);
+```
+
+`court` clears a cylinder and `crater` a bowl, a budgeted number of blocks per tick. Blocks on the edge of the cut
+get neighbour updates, so fluids flow in and sand falls. Columns in unloaded chunks are retried for a few
+seconds. Save it with `save`/`load`.
+
+### Damage
+
+`BossArmor.soften(level, victim, source, damage)` raises a hit so the share armour and protection let through is
+square-rooted: a hit armour would cut to 25% lands at 50%. Bosses stay dangerous to fully geared players without
+ignoring armour.
+
+## Turning slabs
+
+Package `com.craisinlord.anthology.slab`. A turning slab lifts a box of blocks out of the world, turns it, and puts the
+blocks back.
+
+```java
+TurningSlabSpec spec = new TurningSlabSpec(minCorner, 7, 2, 7, TurningSlabSpec.Axis.X, true);
+TurningSlabs.turn(level, spec, 180.0F, 40, Ease.SMOOTH);
+
+TurningSlabSpec hatch = new TurningSlabSpec(minCorner, 5, 1, 5, TurningSlabSpec.Axis.X, TurningSlabSpec.Hinge.EDGE_MIN, false);
+TurningSlabEntity slab = TurningSlabs.hold(level, hatch, 90.0F, 20);
+slab.turnTo(0.0F, 20, Ease.SMOOTH);
+```
+
+- **`turn`:** ends on a half or full turn. Stairs, slabs and facing blocks are flipped to match.
+- **`hold`:** stops at any other angle and stays solid there until you call `turnTo`.
+- **Riders:** with `carryRiders` on, anything standing on either face of a centre-hinged slab rides a half turn and lands on the other
+  face with its gravity flipped. Players can walk, sprint and jump on it while it turns, but stop at its edge until it lands. Mobs and
+  items are held where they stood. Bystanders are pushed aside.
+- **Inverted effect:** landing on the underside gives a living rider Inverted with no time limit, and landing on top clears it. Curing it
+  on the underside drops them. Items, riders that can't have the effect, and entities with forced gravity are flipped directly instead.
+- **`forceComplete`:** finishes at once. Removing the slab entity does the same, so blocks aren't lost.
+- **Limits:** 8192 blocks, no block entities, and no two slabs in the same space. A bad request throws an
+  `IllegalArgumentException` or `IllegalStateException`.
+- **Events:** `onStarted`, `onHeld`, `onSettled` and `onRidersReleased` run on the server. `addPushExclusion` keeps an entity from being
+  carried or pushed.
+
+Ops can try it with `/anthology slab grid <pos>`, then `turn`, `hold`, `back`, `wave` and `reset`.
 
 ## See-through portals
 

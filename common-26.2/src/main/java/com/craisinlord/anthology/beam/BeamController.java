@@ -173,16 +173,22 @@ public final class BeamController {
                 ? player.damageSources().playerAttack(player)
                 : this.owner.damageSources().mobAttack(this.owner);
         this.damagedThisTick.clear();
+        double reach = Math.max(settings.pathDamageRadius(), settings.impactDamageRadius());
+        List<LivingEntity> candidates = reach <= 0.0D ? List.of() : this.owner.level().getEntitiesOfClass(
+                LivingEntity.class,
+                new AABB(shootFrom, beamEnd).inflate(reach),
+                EntitySelector.NO_CREATIVE_OR_SPECTATOR
+        );
         boolean pathMutates = terrainMode == BeamTerrainMode.DESTROY;
         for (double walked = settings.pathStep(); walked < Math.min(distance, settings.range()); walked += settings.pathStep()) {
             Vec3 sample = shootFrom.add(direction.scale(walked));
-            hurtEntitiesAround(sample, settings.pathDamageRadius(), this.scaledDamage(settings.damage()), settings.knockback(), damageSource, settings.requireLineOfSightForDamage(), this.damagedThisTick);
+            hurtEntitiesAround(candidates, sample, settings.pathDamageRadius(), this.scaledDamage(settings.damage()), settings.knockback(), damageSource, settings.requireLineOfSightForDamage(), this.damagedThisTick);
             if (pathMutates && shouldMutateTerrain(settings, walked)) {
                 mutateTerrainAround(sample, settings.pathTerrainRadius(), settings, terrainMode);
             }
         }
 
-        hurtEntitiesAround(beamEnd, settings.impactDamageRadius(), this.scaledDamage(settings.damage()), settings.knockback(), damageSource, settings.requireLineOfSightForDamage(), this.damagedThisTick);
+        hurtEntitiesAround(candidates, beamEnd, settings.impactDamageRadius(), this.scaledDamage(settings.damage()), settings.knockback(), damageSource, settings.requireLineOfSightForDamage(), this.damagedThisTick);
 
         if (!shouldMutateTerrain(settings, distance)) {
             return;
@@ -210,6 +216,7 @@ public final class BeamController {
     }
 
     private boolean hurtEntitiesAround(
+            List<LivingEntity> candidates,
             Vec3 center,
             float radius,
             float damageAmount,
@@ -222,14 +229,8 @@ public final class BeamController {
             return false;
         }
 
-        AABB aabb = new AABB(center.subtract(radius, radius, radius), center.add(radius, radius, radius));
-        List<LivingEntity> entities = this.owner.level().getEntitiesOfClass(
-                LivingEntity.class,
-                aabb,
-                EntitySelector.NO_CREATIVE_OR_SPECTATOR
-        );
         boolean hurtAny = false;
-        for (LivingEntity living : entities) {
+        for (LivingEntity living : candidates) {
             if (living.is(this.owner)
                     || this.owner.isAlliedTo(living)
                     || !(this.owner instanceof Player) && living.getType() == this.owner.getType()

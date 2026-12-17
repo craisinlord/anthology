@@ -1,18 +1,19 @@
 package com.craisinlord.anthology.mixins.gravity;
 
-import com.craisinlord.anthology.gravity.GravityHooks;
 import com.craisinlord.anthology.gravity.GravityAccess;
 import com.craisinlord.anthology.gravity.GravityApi;
 import com.craisinlord.anthology.gravity.GravityDirection;
-import com.craisinlord.anthology.gravity.GravityRotationUtil;
+import com.craisinlord.anthology.gravity.GravityHooks;
 import com.craisinlord.anthology.gravity.GravityTransition;
-import net.minecraft.nbt.CompoundTag;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.material.FluidState;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -46,9 +47,15 @@ public abstract class EntityGravityMixin implements GravityAccess {
     @Unique
     private boolean anthology$gravityForced;
     @Unique
+    private boolean anthology$effectGravityManaged;
+    @Unique
+    private GravityDirection anthology$gravityBeforeEffect = GravityDirection.DOWN;
+    @Unique
     private int anthology$gravityTransitionDuration;
     @Unique
     private int anthology$gravityTransitionRemaining;
+    @Unique
+    private Vec3 anthology$gravityTransitionAxis;
 
     @Shadow
     protected abstract AABB makeBoundingBox();
@@ -61,8 +68,23 @@ public abstract class EntityGravityMixin implements GravityAccess {
         tag.putString(TAG_PREFIX + GRAVITY_DIRECTION_TAG, this.anthology$gravityDirection.getSerializedName());
         tag.putString(TAG_PREFIX + PREV_GRAVITY_DIRECTION_TAG, this.anthology$prevGravityDirection.getSerializedName());
         tag.putBoolean(TAG_PREFIX + GRAVITY_FORCED_TAG, this.anthology$gravityForced);
+        tag.putBoolean(TAG_PREFIX + "GravityEffectManaged", this.anthology$effectGravityManaged);
+        tag.putString(TAG_PREFIX + "GravityBeforeEffect", this.anthology$gravityBeforeEffect.getSerializedName());
         tag.putInt(TAG_PREFIX + GRAVITY_TRANSITION_DURATION_TAG, this.anthology$gravityTransitionDuration);
         tag.putInt(TAG_PREFIX + GRAVITY_TRANSITION_REMAINING_TAG, this.anthology$gravityTransitionRemaining);
+        tag.putBoolean(TAG_PREFIX + "GravityTransitionHasAxis", this.anthology$gravityTransitionAxis != null);
+        if (this.anthology$gravityTransitionAxis != null) {
+            tag.putDouble(TAG_PREFIX + "GravityTransitionAxisX", this.anthology$gravityTransitionAxis.x);
+            tag.putDouble(TAG_PREFIX + "GravityTransitionAxisY", this.anthology$gravityTransitionAxis.y);
+            tag.putDouble(TAG_PREFIX + "GravityTransitionAxisZ", this.anthology$gravityTransitionAxis.z);
+        }
+        if (this.anthology$entity() instanceof Player player && player.getVehicle() instanceof TurningSlabEntity slab) {
+            slab.saveRider(player, tag);
+            tag.putString(TAG_PREFIX + PREV_GRAVITY_DIRECTION_TAG, this.anthology$gravityDirection.getSerializedName());
+            tag.putInt(TAG_PREFIX + GRAVITY_TRANSITION_DURATION_TAG, 0);
+            tag.putInt(TAG_PREFIX + GRAVITY_TRANSITION_REMAINING_TAG, 0);
+            tag.putBoolean(TAG_PREFIX + "GravityTransitionHasAxis", false);
+        }
     }
 
     @Inject(method = "load", at = @At("TAIL"))
@@ -74,6 +96,11 @@ public abstract class EntityGravityMixin implements GravityAccess {
         this.anthology$gravityForced = tag.getBoolean(anthology$tagKey(tag, GRAVITY_FORCED_TAG));
         this.anthology$gravityTransitionDuration = Math.max(0, tag.getInt(anthology$tagKey(tag, GRAVITY_TRANSITION_DURATION_TAG)));
         this.anthology$gravityTransitionRemaining = Math.max(0, tag.getInt(anthology$tagKey(tag, GRAVITY_TRANSITION_REMAINING_TAG)));
+        this.anthology$gravityTransitionAxis = tag.getBoolean(TAG_PREFIX + "GravityTransitionHasAxis")
+                ? new Vec3(tag.getDouble(TAG_PREFIX + "GravityTransitionAxisX"), tag.getDouble(TAG_PREFIX + "GravityTransitionAxisY"), tag.getDouble(TAG_PREFIX + "GravityTransitionAxisZ")).normalize()
+                : null;
+        this.anthology$effectGravityManaged = tag.getBoolean(TAG_PREFIX + "GravityEffectManaged");
+        this.anthology$gravityBeforeEffect = GravityDirection.parse(tag.getString(TAG_PREFIX + "GravityBeforeEffect")).orElse(GravityDirection.DOWN);
         GravityHooks.onGravityLoaded(this.anthology$entity());
     }
 
@@ -87,6 +114,10 @@ public abstract class EntityGravityMixin implements GravityAccess {
     private void anthology$tickGravityTransition(CallbackInfo ci) {
         if (this.anthology$gravityTransitionRemaining > 0) {
             this.anthology$gravityTransitionRemaining--;
+        }
+        if (this.anthology$gravityTransitionAxis != null && this.anthology$gravityTransitionRemaining <= 0
+                && !(this.anthology$entity().getRootVehicle() instanceof TurningSlabEntity)) {
+            GravityApi.finishTransition(this.anthology$entity());
         }
     }
 
@@ -121,6 +152,22 @@ public abstract class EntityGravityMixin implements GravityAccess {
     }
 
     @Override
+    public boolean anthology$isEffectGravityManaged() {
+        return this.anthology$effectGravityManaged;
+    }
+
+    @Override
+    public GravityDirection anthology$getGravityBeforeEffect() {
+        return this.anthology$gravityBeforeEffect;
+    }
+
+    @Override
+    public void anthology$setEffectGravityManaged(boolean managed, GravityDirection previousDirection) {
+        this.anthology$effectGravityManaged = managed;
+        this.anthology$gravityBeforeEffect = previousDirection;
+    }
+
+    @Override
     public int anthology$getGravityTransitionDuration() {
         return this.anthology$gravityTransitionDuration;
     }
@@ -128,6 +175,11 @@ public abstract class EntityGravityMixin implements GravityAccess {
     @Override
     public int anthology$getGravityTransitionRemaining() {
         return this.anthology$gravityTransitionRemaining;
+    }
+
+    @Override
+    public Vec3 anthology$getGravityTransitionAxis() {
+        return this.anthology$gravityTransitionAxis;
     }
 
     @Override
@@ -140,7 +192,10 @@ public abstract class EntityGravityMixin implements GravityAccess {
             this.anthology$gravityDirection = direction;
             this.anthology$gravityTransitionDuration = transition.durationTicks();
             this.anthology$gravityTransitionRemaining = transition.durationTicks();
+            this.anthology$gravityTransitionAxis = transition.worldAxis();
             this.anthology$refreshGravityBounds();
+        } else if (transition.durationTicks() == 0) {
+            this.anthology$gravityTransitionAxis = transition.worldAxis();
         }
 
         this.anthology$gravityForced = forced;
@@ -155,7 +210,7 @@ public abstract class EntityGravityMixin implements GravityAccess {
     @Override
     public void anthology$setAirborneGravityState(GravityDirection direction, boolean forced, GravityTransition transition) {
         Entity entity = this.anthology$entity();
-        net.minecraft.world.phys.Vec3 worldVelocity = GravityApi.getWorldVelocity(entity);
+        Vec3 worldVelocity = GravityApi.getWorldVelocity(entity);
         this.anthology$setGravityState(direction, forced, transition);
         GravityApi.setWorldVelocity(entity, worldVelocity);
         entity.setOnGround(false);
@@ -168,7 +223,8 @@ public abstract class EntityGravityMixin implements GravityAccess {
             GravityDirection previousDirection,
             boolean forced,
             int transitionDuration,
-            int transitionRemaining
+            int transitionRemaining,
+            Vec3 transitionAxis
     ) {
         GravityDirection oldDirection = this.anthology$gravityDirection;
         this.anthology$gravityDirection = direction;
@@ -176,6 +232,7 @@ public abstract class EntityGravityMixin implements GravityAccess {
         this.anthology$gravityForced = forced;
         this.anthology$gravityTransitionDuration = Math.max(0, transitionDuration);
         this.anthology$gravityTransitionRemaining = Math.max(0, transitionRemaining);
+        this.anthology$gravityTransitionAxis = transitionAxis;
         if (oldDirection != direction) {
             this.anthology$refreshGravityBounds();
         }
@@ -198,6 +255,9 @@ public abstract class EntityGravityMixin implements GravityAccess {
         this.anthology$gravityForced = false;
         this.anthology$gravityTransitionDuration = 0;
         this.anthology$gravityTransitionRemaining = 0;
+        this.anthology$gravityTransitionAxis = null;
+        this.anthology$effectGravityManaged = false;
+        this.anthology$gravityBeforeEffect = GravityDirection.DOWN;
         this.anthology$refreshGravityBounds();
     }
 

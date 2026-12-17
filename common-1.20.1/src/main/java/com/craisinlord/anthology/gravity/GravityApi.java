@@ -1,10 +1,15 @@
 package com.craisinlord.anthology.gravity;
 
+import com.craisinlord.anthology.slab.TurningSlabEntity;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 
 public final class GravityApi {
+    private static final double RANGED_EYE_DROP = 1.1F;
+
     private GravityApi() {
     }
 
@@ -32,12 +37,21 @@ public final class GravityApi {
         return access(entity).anthology$getGravityTransitionRemaining();
     }
 
+    public static Vec3 getTransitionAxis(Entity entity) {
+        return access(entity).anthology$getGravityTransitionAxis();
+    }
+
     public static float getGravityFlipProgress(Entity entity, float partialTick) {
         GravityAccess access = access(entity);
         GravityDirection current = access.anthology$getGravityDirection();
         GravityDirection previous = access.anthology$getPrevGravityDirection();
         int duration = access.anthology$getGravityTransitionDuration();
         int remaining = access.anthology$getGravityTransitionRemaining();
+        if (current != previous && access.anthology$getGravityTransitionAxis() != null) {
+            float carried = entity.getRootVehicle() instanceof TurningSlabEntity slab ? slab.riderProgress(partialTick)
+                    : remaining <= TurningSlabEntity.LANDING_TICKS ? 1.0F : 0.0F;
+            return previous.isInverted() ? 1.0F - carried : carried;
+        }
         if (duration <= 0 || current == previous) {
             return current.isInverted() ? 1.0F : 0.0F;
         }
@@ -89,9 +103,64 @@ public final class GravityApi {
             GravityDirection previousDirection,
             boolean forced,
             int transitionDuration,
-            int transitionRemaining
+            int transitionRemaining,
+            Vec3 transitionAxis
     ) {
-        access(entity).anthology$applySyncedGravityState(direction, previousDirection, forced, transitionDuration, transitionRemaining);
+        access(entity).anthology$applySyncedGravityState(direction, previousDirection, forced, transitionDuration, transitionRemaining, transitionAxis);
+    }
+
+    public static void applySyncedState(Entity entity, GravityDirection direction, GravityDirection previousDirection,
+            boolean forced, int transitionDuration, int transitionRemaining) {
+        applySyncedState(entity, direction, previousDirection, forced, transitionDuration, transitionRemaining, null);
+    }
+
+    public static float transitionYaw(Entity entity) {
+        Vec3 axis = getTransitionAxis(entity);
+        if (axis == null) {
+            return 0.0F;
+        }
+        float yaw = (float) Math.toDegrees(2.0D * Math.atan2(axis.x, axis.z));
+        return getPrevGravityDirection(entity).isInverted() ? -yaw : yaw;
+    }
+
+    public static void finishTransition(Entity entity) {
+        if (getTransitionAxis(entity) == null) {
+            return;
+        }
+        float yaw = transitionYaw(entity);
+        GravityDirection direction = getGravityDirection(entity);
+        applySyncedState(entity, direction, direction, isGravityForced(entity), 0, 0, null);
+        turnYaw(entity, yaw);
+        if (!entity.level().isClientSide) {
+            notifyGravityStateChanged(entity);
+        }
+    }
+
+    public static void resumeTransition(Entity entity, GravityDirection from, boolean forced, int duration, int remaining, Vec3 worldAxis) {
+        GravityDirection direction = from.isInverted() ? GravityDirection.DOWN : GravityDirection.UP;
+        applySyncedState(entity, direction, from, forced, duration, remaining, worldAxis);
+        turnYaw(entity, -transitionYaw(entity));
+        if (!entity.level().isClientSide) {
+            notifyGravityStateChanged(entity);
+        }
+    }
+
+    static void turnYaw(Entity entity, float turn) {
+        if (turn == 0.0F) {
+            return;
+        }
+        float degrees = Mth.wrapDegrees(entity.getYRot() + turn) - entity.getYRot();
+        entity.setYRot(entity.getYRot() + degrees);
+        entity.yRotO += degrees;
+        if (entity instanceof YawTurnListener listener) {
+            listener.anthology$onYawTurned(degrees);
+        }
+        if (entity instanceof LivingEntity living) {
+            living.yBodyRot += degrees;
+            living.yBodyRotO += degrees;
+            living.yHeadRot += degrees;
+            living.yHeadRotO += degrees;
+        }
     }
 
     public static void resetGravityState(Entity entity) {
@@ -132,96 +201,70 @@ public final class GravityApi {
         return isGravityInverted(entity) ? entity.getEyePosition().z : entity.getZ();
     }
 
-    public static Vec3 deltaMovement(net.minecraft.world.entity.LivingEntity target) {
+    public static Vec3 deltaMovement(LivingEntity target) {
         return isGravityInverted(target) ? getWorldVelocity(target) : target.getDeltaMovement();
     }
 
-    public static double projectileSpawnX(net.minecraft.world.entity.LivingEntity shooter) {
+    public static double projectileSpawnX(LivingEntity shooter) {
         return projectileSpawnVec(shooter).x;
     }
 
-    public static double projectileSpawnY(net.minecraft.world.entity.LivingEntity shooter) {
+    public static double projectileSpawnY(LivingEntity shooter) {
         return projectileSpawnVec(shooter).y;
     }
 
-    public static double projectileSpawnZ(net.minecraft.world.entity.LivingEntity shooter) {
+    public static double projectileSpawnZ(LivingEntity shooter) {
         return projectileSpawnVec(shooter).z;
     }
 
-    public static double rangedBodyTargetX(net.minecraft.world.entity.LivingEntity target) {
+    public static double rangedBodyTargetX(LivingEntity target) {
         if (!isGravityInverted(target)) {
             return target.getX();
         }
-        return target.position().add(GravityRotationUtil.vecPlayerToWorld(
-                0.0D,
-                target.getBbHeight() * 0.3333333333333333D,
-                0.0D,
-                getGravityDirection(target)
-        )).x;
+        return turnedOffset(target, target.getBbHeight() / 3.0D).x;
     }
 
-    public static double rangedBodyTargetY(net.minecraft.world.entity.LivingEntity target, double heightScale) {
+    public static double rangedBodyTargetY(LivingEntity target, double heightScale) {
         if (!isGravityInverted(target)) {
             return target.getY(heightScale);
         }
-        return target.position().add(GravityRotationUtil.vecPlayerToWorld(
-                0.0D,
-                target.getBbHeight() * 0.3333333333333333D,
-                0.0D,
-                getGravityDirection(target)
-        )).y;
+        return turnedOffset(target, target.getBbHeight() / 3.0D).y;
     }
 
-    public static double rangedBodyTargetZ(net.minecraft.world.entity.LivingEntity target) {
+    public static double rangedBodyTargetZ(LivingEntity target) {
         if (!isGravityInverted(target)) {
             return target.getZ();
         }
-        return target.position().add(GravityRotationUtil.vecPlayerToWorld(
-                0.0D,
-                target.getBbHeight() * 0.3333333333333333D,
-                0.0D,
-                getGravityDirection(target)
-        )).z;
+        return turnedOffset(target, target.getBbHeight() / 3.0D).z;
     }
 
-    public static double rangedEyeTargetX(net.minecraft.world.entity.LivingEntity target) {
+    public static double rangedEyeTargetX(LivingEntity target) {
         if (!isGravityInverted(target)) {
             return target.getX();
         }
-        return target.position().add(GravityRotationUtil.vecPlayerToWorld(
-                0.0D,
-                target.getEyeHeight() - 1.100000023841858D,
-                0.0D,
-                getGravityDirection(target)
-        )).x;
+        return turnedOffset(target, target.getEyeHeight() - RANGED_EYE_DROP).x;
     }
 
-    public static double rangedEyeTargetY(net.minecraft.world.entity.LivingEntity target) {
+    public static double rangedEyeTargetY(LivingEntity target) {
         if (!isGravityInverted(target)) {
             return target.getEyeY();
         }
-        return target.position().add(GravityRotationUtil.vecPlayerToWorld(
-                0.0D,
-                target.getEyeHeight() - 1.100000023841858D,
-                0.0D,
-                getGravityDirection(target)
-        )).y + 1.100000023841858D;
+        return turnedOffset(target, target.getEyeHeight() - RANGED_EYE_DROP).y + RANGED_EYE_DROP;
     }
 
-    public static double rangedEyeTargetZ(net.minecraft.world.entity.LivingEntity target) {
+    public static double rangedEyeTargetZ(LivingEntity target) {
         if (!isGravityInverted(target)) {
             return target.getZ();
         }
-        return target.position().add(GravityRotationUtil.vecPlayerToWorld(
-                0.0D,
-                target.getEyeHeight() - 1.100000023841858D,
-                0.0D,
-                getGravityDirection(target)
-        )).z;
+        return turnedOffset(target, target.getEyeHeight() - RANGED_EYE_DROP).z;
     }
 
-    public static double rangedSqrt(double value, net.minecraft.world.entity.LivingEntity target) {
+    public static double rangedSqrt(double value, LivingEntity target) {
         return isGravityInverted(target) ? Math.sqrt(Math.sqrt(value)) : Math.sqrt(value);
+    }
+
+    private static Vec3 turnedOffset(LivingEntity target, double height) {
+        return target.position().add(GravityRotationUtil.vecPlayerToWorld(0.0D, height, 0.0D, getGravityDirection(target)));
     }
 
     private static GravityAccess access(Entity entity) {
@@ -232,7 +275,7 @@ public final class GravityApi {
         throw new IllegalStateException("Entity " + entity + " is missing Anthology gravity state");
     }
 
-    private static Vec3 projectileSpawnVec(net.minecraft.world.entity.LivingEntity shooter) {
+    private static Vec3 projectileSpawnVec(LivingEntity shooter) {
         GravityDirection direction = getGravityDirection(shooter);
         if (!direction.isInverted()) {
             return new Vec3(shooter.getX(), shooter.getEyeY() - 0.1D, shooter.getZ());

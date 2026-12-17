@@ -5,8 +5,11 @@ import com.craisinlord.anthology.effect.AnthologyEffects;
 import com.craisinlord.anthology.forge.multipart.MultipartPartEntity;
 import com.craisinlord.anthology.gravity.GravityCommand;
 import com.craisinlord.anthology.gravity.GravitySync;
+import com.craisinlord.anthology.slab.TurningSlabCommand;
+import com.craisinlord.anthology.slab.TurningSlabs;
 import com.craisinlord.anthology.multipart.MultipartFramework;
 import com.craisinlord.anthology.registry.AnthologyEntities;
+import com.craisinlord.anthology.registry.AnthologyBlocks;
 import com.craisinlord.anthology.registry.LegacyIds;
 import com.craisinlord.anthology.time.ChronosphereManager;
 import com.craisinlord.anthology.time.TimeDilationCommand;
@@ -23,6 +26,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.Block;
+import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -40,6 +45,7 @@ import net.minecraftforge.registries.RegisterEvent;
 public final class AnthologyForge {
     private static final DeferredRegister<MobEffect> MOB_EFFECTS = DeferredRegister.create(Registries.MOB_EFFECT, Anthology.MODID);
     private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, Anthology.MODID);
+    private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, Anthology.MODID);
 
     public AnthologyForge() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
@@ -47,9 +53,12 @@ public final class AnthologyForge {
         MultipartFramework.setPartFactory((owner, partIndex, spec) -> new MultipartPartEntity((Entity) owner, owner, partIndex, spec));
         AnthologyEffects.register(MOB_EFFECTS::register);
         AnthologyEntities.register(ENTITY_TYPES::register);
+        AnthologyBlocks.register(BLOCKS::register);
         MOB_EFFECTS.register(modEventBus);
         ENTITY_TYPES.register(modEventBus);
+        BLOCKS.register(modEventBus);
         AnthologyForgeNetwork.init();
+        TurningSlabs.setGravity(entity -> entity.getAttributeValue(ForgeMod.ENTITY_GRAVITY.get()));
         CrossDimensionTravelApi.setEntityTransfer((entity, destination, position, yRot, xRot) ->
                 entity.changeDimension(destination, new ITeleporter() {
                     @Override
@@ -88,6 +97,7 @@ public final class AnthologyForge {
 
     private static void registerCommands(RegisterCommandsEvent event) {
         GravityCommand.register(event.getDispatcher());
+        TurningSlabCommand.register(event.getDispatcher());
         TimeDilationCommand.register(event.getDispatcher());
     }
 

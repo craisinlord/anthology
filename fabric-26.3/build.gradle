@@ -33,7 +33,18 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${fabric_loader_version_26_3}"
     api "net.fabricmc.fabric-api:fabric-api:${fabric_api_version_26_3}"
     compileOnly "maven.modrinth:geckolib:${geckolib_modrinth_version_fabric_26_3}"
+    compileOnly("com.zigythebird.playeranim:PlayerAnimationLib:${player_animation_lib_version_26}") {
+        capabilities { requireCapability("com.zigythebird.playeranim:PlayerAnimationLib-26.3-fabric") }
+    }
     compileOnly files(rootProject.file("compile_jars/sodium-fabric-0.9.3-alpha.1+mc26.3.jar"))
+}
+
+loom {
+    runs {
+        configureEach {
+            vmArg "-XX:StackShadowPages=32"
+        }
+    }
 }
 
 tasks.named('processResources', ProcessResources).configure {

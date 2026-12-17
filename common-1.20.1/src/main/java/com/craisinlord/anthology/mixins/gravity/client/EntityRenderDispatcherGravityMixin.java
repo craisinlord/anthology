@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -21,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityRenderDispatcherGravityMixin {
-    @org.spongepowered.asm.mixin.Unique
+    @Unique
     private static boolean anthology$loggedGravityRenderFailure;
 
     @Inject(
@@ -42,7 +43,7 @@ public abstract class EntityRenderDispatcherGravityMixin {
     ) {
         try {
             float flipProgress = GravityApi.getGravityFlipProgress(entity, partialTick);
-            if (!GravityApi.isGravityInverted(entity) && flipProgress <= 0.0F) {
+            if (GravityApi.getTransitionAxis(entity) == null && !GravityApi.isGravityInverted(entity) && flipProgress <= 0.0F) {
                 return;
             }
 
@@ -138,7 +139,7 @@ public abstract class EntityRenderDispatcherGravityMixin {
         }
     }
 
-    @org.spongepowered.asm.mixin.Unique
+    @Unique
     private static void anthology$logGravityRenderFailure(Entity entity, Throwable throwable) {
         if (anthology$loggedGravityRenderFailure) {
             return;

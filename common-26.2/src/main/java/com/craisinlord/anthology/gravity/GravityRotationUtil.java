@@ -79,11 +79,30 @@ public final class GravityRotationUtil {
     }
 
     public static Quaternionf getWorldRotationQuaternion(Entity entity, float partialTick) {
+        Vec3 axis = GravityApi.getTransitionAxis(entity);
+        if (axis != null) {
+            return axisTransition(entity, axis, partialTick);
+        }
         return rotationAroundNegativeZ(180.0F * GravityApi.getGravityFlipProgress(entity, partialTick));
     }
 
     public static Quaternionf getCameraRotationQuaternion(Entity entity, float partialTick) {
+        Vec3 axis = GravityApi.getTransitionAxis(entity);
+        if (axis != null) {
+            return axisTransition(entity, axis, partialTick);
+        }
         return rotationAroundNegativeZ(-180.0F * GravityApi.getGravityFlipProgress(entity, partialTick));
+    }
+
+    private static Quaternionf axisTransition(Entity entity, Vec3 axis, float partialTick) {
+        boolean fromInverted = GravityApi.getPrevGravityDirection(entity).isInverted();
+        float progress = GravityApi.getGravityFlipProgress(entity, partialTick);
+        return axisTransition(axis, fromInverted ? 1.0F - progress : progress, fromInverted);
+    }
+
+    public static Quaternionf axisTransition(Vec3 axis, float turned, boolean fromInverted) {
+        Quaternionf rotation = new Quaternionf().fromAxisAngleRad((float) axis.x, (float) axis.y, (float) axis.z, (float) (Math.PI * turned));
+        return fromInverted ? rotation.mul(rotationAroundNegativeZ(180.0F)) : rotation;
     }
 
     public static Quaternionf getWorldRotationQuaternion(float flipProgress) {

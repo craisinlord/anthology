@@ -14,8 +14,6 @@ import net.minecraft.world.phys.Vec3;
 
 public final class TimeDilationApi {
     private static final Map<UUID, Double> SYNCED_CLIENT_RATES = new ConcurrentHashMap<>();
-    // Bumped after every SYNCED_CLIENT_RATES mutation; entities cache their lookup against it
-    // so getRate (called many times per entity per client tick) avoids repeated map lookups.
     private static final AtomicInteger SYNCED_CLIENT_RATES_VERSION = new AtomicInteger();
     private static final ThreadLocal<Integer> ROTATION_BYPASS_DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final List<Predicate<Entity>> HORIZONTAL_ONLY_MOVEMENT = new CopyOnWriteArrayList<>();

@@ -42,6 +42,10 @@ configurations {
 
 dependencies {
     compileOnly "com.geckolib:geckolib-neoforge-26.4:${geckolib_version_26_4}"
+    compileOnly("com.zigythebird.playeranim:PlayerAnimationLib:${player_animation_lib_version_26}") {
+        capabilities { requireCapability("com.zigythebird.playeranim:PlayerAnimationLib-26.4-neoforge") }
+        exclude group: "net.neoforged", module: "neoforge"
+    }
     compileOnly "maven.modrinth:AANobbMI:${sodium_modrinth_version_neoforge_26_4}"
 }
 

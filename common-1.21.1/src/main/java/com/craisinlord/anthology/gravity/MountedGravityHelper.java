@@ -1,7 +1,9 @@
 package com.craisinlord.anthology.gravity;
 
 import com.craisinlord.anthology.effect.AnthologyEffects;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 
 public final class MountedGravityHelper {
@@ -34,6 +36,9 @@ public final class MountedGravityHelper {
     }
 
     private static void syncRootStack(Entity root, LivingEntity ignoredEffectSource) {
+        if (root instanceof TurningSlabEntity) {
+            return;
+        }
         boolean shouldInvert = stackHasInvertedEffect(root, ignoredEffectSource);
         applyGravityState(root, shouldInvert);
         for (Entity passenger : root.getIndirectPassengers()) {
@@ -56,19 +61,33 @@ public final class MountedGravityHelper {
     private static boolean hasInvertedEffect(Entity entity, LivingEntity ignoredEffectSource) {
         return entity instanceof LivingEntity living
                 && living != ignoredEffectSource
+                && living.getType() != EntityType.VEX
                 && living.hasEffect(AnthologyEffects.inverted());
     }
 
     private static void applyGravityState(Entity entity, boolean shouldInvert) {
-        if (shouldInvert) {
-            if (GravityApi.getGravityDirection(entity) != GravityDirection.UP) {
-                GravityApi.setForcedGravityDirection(entity, GravityDirection.UP, STACK_TRANSITION);
+        GravityAccess access = (GravityAccess) entity;
+        if (shouldInvert && entity.getType() != EntityType.VEX) {
+            if (!access.anthology$isEffectGravityManaged()) {
+                GravityDirection currentDirection = GravityApi.getGravityDirection(entity);
+                if (GravityApi.isGravityForced(entity)) {
+                    if (currentDirection != GravityDirection.UP) {
+                        return;
+                    }
+                    access.anthology$setEffectGravityManaged(true, GravityDirection.DOWN);
+                } else {
+                    access.anthology$setEffectGravityManaged(true, currentDirection);
+                }
+            }
+            if (GravityApi.getGravityDirection(entity) != GravityDirection.UP || !GravityApi.isGravityForced(entity)) {
+                access.anthology$setGravityState(GravityDirection.UP, true, STACK_TRANSITION);
             }
             return;
         }
-
-        if (GravityApi.isGravityForced(entity)) {
-            GravityApi.setGravityDirection(entity, GravityDirection.DOWN, false, STACK_TRANSITION);
+        if (access.anthology$isEffectGravityManaged()) {
+            GravityDirection previousDirection = access.anthology$getGravityBeforeEffect();
+            access.anthology$setEffectGravityManaged(false, GravityDirection.DOWN);
+            access.anthology$setGravityState(previousDirection, false, STACK_TRANSITION);
         }
     }
 }

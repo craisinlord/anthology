@@ -1,5 +1,6 @@
 package com.craisinlord.anthology.mixins.gravity.client;
 
+import com.craisinlord.anthology.gravity.GravityApi;
 import com.craisinlord.anthology.gravity.GravityRotationUtil;
 import com.craisinlord.anthology.gravity.client.GravityCameraSmoothing;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -31,7 +32,9 @@ public abstract class GameRendererGravityViewMixin {
         if (entity == null) {
             return;
         }
-        Quaternionf rotation = GravityRotationUtil.getCameraViewRotation(GravityCameraSmoothing.flipProgress(entity, partialTick), partialTick);
+        Quaternionf rotation = GravityApi.getTransitionAxis(entity) != null
+                ? GravityRotationUtil.getCameraViewRotation(entity, partialTick)
+                : GravityRotationUtil.getCameraViewRotation(GravityCameraSmoothing.flipProgress(entity, partialTick), partialTick);
         if (rotation.equals(new Quaternionf())) {
             return;
         }

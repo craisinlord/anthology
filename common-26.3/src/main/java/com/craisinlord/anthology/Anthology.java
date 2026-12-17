@@ -1,6 +1,7 @@
 package com.craisinlord.anthology;
 
 import com.craisinlord.anthology.gravity.GravitySync;
+import com.craisinlord.anthology.slab.SlabWalkSync;
 import com.craisinlord.anthology.multipart.MultipartFramework;
 import com.craisinlord.anthology.portal.PortalEngine;
 import com.craisinlord.anthology.shake.CameraShakeSync;
@@ -22,6 +23,7 @@ public final class Anthology {
 
     public static void init() {
         GravitySync.register();
+        SlabWalkSync.register();
         TimeDilationSync.register();
         CameraShakeSync.register();
         MultipartFramework.register();

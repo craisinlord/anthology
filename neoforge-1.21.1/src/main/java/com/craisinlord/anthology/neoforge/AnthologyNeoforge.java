@@ -9,6 +9,8 @@ import com.craisinlord.anthology.neoforge.multipart.MultipartPartEntity;
 import com.craisinlord.anthology.network.AnthologyNetwork;
 import com.craisinlord.anthology.registry.AnthologyEntities;
 import com.craisinlord.anthology.registry.LegacyIds;
+import com.craisinlord.anthology.slab.TurningSlabBlocks;
+import com.craisinlord.anthology.slab.TurningSlabCommand;
 import com.craisinlord.anthology.time.ChronosphereManager;
 import com.craisinlord.anthology.time.TimeDilationCommand;
 import com.craisinlord.anthology.time.TimeDilationManager;
@@ -34,6 +36,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 @Mod(Anthology.MODID)
 public final class AnthologyNeoforge {
     private static final DeferredRegister<MobEffect> MOB_EFFECTS = DeferredRegister.create(Registries.MOB_EFFECT, Anthology.MODID);
+    private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Anthology.MODID);
     private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, Anthology.MODID);
 
     public AnthologyNeoforge(IEventBus modEventBus) {
@@ -41,9 +44,11 @@ public final class AnthologyNeoforge {
         MultipartFramework.setPartFactory((owner, partIndex, spec) -> new MultipartPartEntity((Entity) owner, owner, partIndex, spec));
         AnthologyEffects.register(MOB_EFFECTS::register);
         AnthologyEntities.register(ENTITY_TYPES::register);
+        TurningSlabBlocks.register(BLOCKS::register);
         LegacyIds.aliases(Registries.MOB_EFFECT).forEach(MOB_EFFECTS::addAlias);
         LegacyIds.aliases(Registries.ENTITY_TYPE).forEach(ENTITY_TYPES::addAlias);
         MOB_EFFECTS.register(modEventBus);
+        BLOCKS.register(modEventBus);
         ENTITY_TYPES.register(modEventBus);
 
         AnthologyNetwork.setSender(new AnthologyNetwork.Sender() {
@@ -104,6 +109,7 @@ public final class AnthologyNeoforge {
 
     private static void registerCommands(RegisterCommandsEvent event) {
         GravityCommand.register(event.getDispatcher());
+        TurningSlabCommand.register(event.getDispatcher());
         TimeDilationCommand.register(event.getDispatcher());
     }
 

@@ -1,6 +1,7 @@
 package com.craisinlord.anthology.gravity;
 
 import com.craisinlord.anthology.effect.AnthologyEffects;
+import com.craisinlord.anthology.slab.TurningSlabEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -35,6 +36,9 @@ public final class MountedGravityHelper {
     }
 
     private static void syncRootStack(Entity root, LivingEntity ignoredEffectSource) {
+        if (root instanceof TurningSlabEntity) {
+            return;
+        }
         boolean shouldInvert = stackHasInvertedEffect(root, ignoredEffectSource);
         applyGravityState(root, shouldInvert);
         for (Entity passenger : root.getIndirectPassengers()) {

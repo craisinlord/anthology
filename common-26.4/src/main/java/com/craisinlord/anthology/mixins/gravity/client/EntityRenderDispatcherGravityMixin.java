@@ -27,7 +27,7 @@ public abstract class EntityRenderDispatcherGravityMixin {
     private <E extends Entity> EntityRenderState anthology$captureGravityRotation(EntityRenderState state, E entity, float partialTicks) {
         Quaternionf rotation = null;
         try {
-            if (GravityApi.isGravityInverted(entity) || GravityApi.getGravityFlipProgress(entity, partialTicks) > 0.0F) {
+            if (GravityApi.getTransitionAxis(entity) != null || GravityApi.isGravityInverted(entity) || GravityApi.getGravityFlipProgress(entity, partialTicks) > 0.0F) {
                 rotation = new Quaternionf(GravityRotationUtil.getCameraRotationQuaternion(entity, partialTicks));
             }
         } catch (Throwable throwable) {
